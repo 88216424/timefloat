@@ -21,15 +21,8 @@ object Sampler {
         val offsetMs: Double,
         val anchorMonoMs: Long,
         val bestRttMs: Long,
-        val jitterMs: Long,
-        val usedSamples: Int,
-        val totalSamples: Int,
         val strategy: String,
-        val preciseMs: Boolean,
-        /** 估计不确定度（毫秒） */
-        val uncertaintyMs: Long,
-        /** 这一轮实际花了多久 */
-        val tookMs: Long
+        val preciseMs: Boolean
     )
 
     @Throws(IOException::class)
@@ -60,31 +53,17 @@ object Sampler {
                 lastErr = e
             }
         }
-
-        val took = (System.nanoTime() - startedNs) / 1_000_000
-
         if (raws.isEmpty()) {
             throw IOException(lastErr?.message ?: (if (timedOut) "采样超时" else "采样失败"))
         }
-
-        val coarse = !raws.all { it.preciseMs }
-        val penalty = source.extraUncertaintyMs + if (coarse) 500L else 0L
-
         if (raws.size == 1) {
             val only = raws[0]
-            // 自聚合的源（如京东/北京的 Date 交集）不要再叠 rtt/2，避免重复计算误差
-            val rttTerm = if (source.selfAggregated) 0L else only.rttMs / 2
             return Summary(
                 offsetMs = only.offsetMs.toDouble(),
                 anchorMonoMs = only.monoMsAtRecv,
                 bestRttMs = only.rttMs,
-                jitterMs = 0,
-                usedSamples = 1,
-                totalSamples = 1,
                 strategy = only.strategy + if (rounds > 1) "（单次采样）" else "",
-                preciseMs = only.preciseMs,
-                uncertaintyMs = rttTerm + penalty,
-                tookMs = took
+                preciseMs = only.preciseMs
             )
         }
 
@@ -99,21 +78,13 @@ object Sampler {
         else (offsets[offsets.size / 2 - 1] + offsets[offsets.size / 2]) / 2.0
         val kept = offsets.filter { Math.abs(it - median) <= Config.OUTLIER_MS }.ifEmpty { offsets }
 
-        val bestRtt = best.first().rttMs
-        val allPrecise = best.all { it.preciseMs }
-
         return Summary(
             offsetMs = kept.sum() / kept.size,
             anchorMonoMs = best.first().monoMsAtRecv,
-            bestRttMs = bestRtt,
-            jitterMs = (kept.last() - kept.first()).toLong(),
-            usedSamples = kept.size,
-            totalSamples = raws.size,
+            bestRttMs = best.first().rttMs,
             strategy = best.first().strategy +
                 if (timedOut) "（预算内 ${raws.size} 次采样）" else "",
-            preciseMs = allPrecise,
-            uncertaintyMs = bestRtt / 2 + source.extraUncertaintyMs + if (allPrecise) 0L else 500L,
-            tookMs = took
+            preciseMs = best.all { it.preciseMs }
         )
     }
 }

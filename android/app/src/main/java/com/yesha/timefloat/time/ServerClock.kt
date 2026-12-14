@@ -37,21 +37,9 @@ class ServerClock(val source: TimeSource) {
         private set
     @Volatile var bestRttMs: Long = -1
         private set
-    @Volatile var uncertaintyMs: Long = -1
-        private set
-    @Volatile var jitterMs: Long = 0
-        private set
-    @Volatile var usedSamples: Int = 0
-        private set
-    @Volatile var totalSamples: Int = 0
-        private set
     @Volatile var strategy: String = ""
         private set
     @Volatile var preciseMs: Boolean = false
-        private set
-    @Volatile var syncCount: Int = 0
-        private set
-    @Volatile var lastTookMs: Long = 0
         private set
     @Volatile var syncingSinceMono: Long = 0
         private set
@@ -149,15 +137,9 @@ class ServerClock(val source: TimeSource) {
         offsetMs = s.offsetMs
         anchorMonoMs = mono
         bestRttMs = s.bestRttMs
-        uncertaintyMs = s.uncertaintyMs
-        jitterMs = s.jitterMs
-        usedSamples = s.usedSamples
-        totalSamples = s.totalSamples
         strategy = s.strategy
         preciseMs = s.preciseMs
-        lastTookMs = s.tookMs
         lastOkMonoMs = mono
-        syncCount++
         error = ""
         syncingSinceMono = 0
         state = State.OK
@@ -177,20 +159,6 @@ class ServerClock(val source: TimeSource) {
         isStale() -> Color.parseColor("#FFFFC107")
         error.isNotBlank() -> Color.parseColor("#FFFFC107")
         else -> Color.parseColor("#FF34C759")
-    }
-
-    /** 悬浮窗小字：永远给出有用信息，不会只写"校时中" */
-    fun metaText(): String {
-        val age = ageMs()
-        return when {
-            !synced && state == State.SYNCING -> "首次校时中…"
-            !synced && state == State.FAIL -> "校时失败：$error"
-            !synced -> "等待校时"
-            error.isNotBlank() -> "±${uncertaintyMs}ms · ${secText(age)}前 · 上轮同步失败，重试中"
-            !preciseMs -> "±${uncertaintyMs}ms · ${secText(age)}前 · 秒精度"
-            isStale() -> "±${uncertaintyMs}ms · 数据偏旧(${secText(age)}前)"
-            else -> "±${uncertaintyMs}ms · ${secText(age)}前"
-        }
     }
 
     /**

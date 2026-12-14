@@ -3,7 +3,6 @@ package com.yesha.timefloat.time
 import com.yesha.timefloat.Config
 import com.yesha.timefloat.util.Mono
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
@@ -40,9 +39,7 @@ class TimeHub private constructor() {
     fun clockOf(id: String): ServerClock? = clocks.firstOrNull { it.id == id }
 
     /** 三源交叉校验结果：用来判断"这个时间到底可不可信" */
-    data class CrossCheck(val spreadMs: Long, val level: Int, val text: String) {
-        val ok: Boolean get() = level == 0
-    }
+    data class CrossCheck(val spreadMs: Long, val level: Int, val text: String)
 
     private val pool: ScheduledExecutorService = Executors.newScheduledThreadPool(6) { r ->
         Thread(r, "timefloat-sync").apply {
@@ -59,8 +56,6 @@ class TimeHub private constructor() {
     private val watchdogPool: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r ->
         Thread(r, "timefloat-watchdog").apply { isDaemon = true }
     }
-
-    private val listeners = CopyOnWriteArrayList<() -> Unit>()
     private val busy = ConcurrentHashMap<String, Long>()
 
     /**
@@ -84,11 +79,6 @@ class TimeHub private constructor() {
         refCount = (refCount - 1).coerceAtLeast(0)
         if (refCount == 0) stop()
     }
-
-    fun addListener(l: () -> Unit) = listeners.addIfAbsent(l)
-
-    fun removeListener(l: () -> Unit) = listeners.remove(l)
-
     private fun start() {
         running = true
         ensureWatchdog()
@@ -122,7 +112,6 @@ class TimeHub private constructor() {
         clocks.forEach { bumpGen(it.id) }
         busy.clear()
         clocks.forEach { it.markSyncing() }
-        notifyListeners()
         clocks.forEach { scheduleSync(it, 0) }
     }
 
@@ -215,7 +204,6 @@ class TimeHub private constructor() {
             var held = false
             try {
                 clock.markSyncing()
-                notifyListeners()
                 val summary = Sampler.run(clock.source)
                 // 只有代次没变（没被看门狗判死、没被用户刷新顶掉）的任务才允许写结果
                 if (myGen == genOf(clock.id)) {
@@ -227,7 +215,6 @@ class TimeHub private constructor() {
                 }
             } finally {
                 busy.remove(clock.id, stamp)
-                notifyListeners()
                 // 迟到的旧任务不再排下一条链 —— 否则看门狗每判一次卡死，链就多一条
                 if (running && myGen == genOf(clock.id)) {
                     val delay = when {
@@ -244,14 +231,6 @@ class TimeHub private constructor() {
         pool.schedule(task, delayMs, TimeUnit.MILLISECONDS)
     }
 
-    private fun notifyListeners() {
-        for (l in listeners) {
-            try {
-                l()
-            } catch (_: Throwable) {
-            }
-        }
-    }
 
     companion object {
         val instance: TimeHub by lazy { TimeHub() }

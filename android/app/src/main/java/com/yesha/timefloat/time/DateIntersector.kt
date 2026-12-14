@@ -73,8 +73,6 @@ class DateIntersector(private val window: Int = 28) {
         lastMinRttMs = -1
     }
 
-    val acceptedSamples: Int get() = list.size
-
     companion object {
         /** 少于这么多条约束就不急着给结果 */
         const val MIN_SAMPLES = 6

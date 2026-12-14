@@ -11,12 +11,16 @@ dist\
     历史版本保留，不使用旧文件名覆盖
 android\                    ← Android 完整工程（Kotlin，零第三方依赖）
 ios\                        ← iOS 完整工程（Swift，单 target，带 PiP 渲染器）
-tools\check_sources.ps1     ← Windows 实测三个时间源
-tools\diag_jd_source.ps1    ← 京东时间源专项诊断（README 里贴了实测输出）
-tools\check_sources.sh      ← macOS 版
 tools\build-ipa.sh          ← macOS 上一条命令打 .ipa
+tools\check_ipa.py          ← 发版前检测 ipa（结构/Info.plist/Mach-O/未签名/与源码一致）
+tools\gen_ios_icon.py       ← 重新生成 AppIcon 全套尺寸
+tools\sync-atomic.ps1       ← 多文件合成一个 commit（只触发 1 次云编译）
+tools\sync-via-api.ps1      ← git 协议被阻时用 GitHub API 提交
 .github\workflows\ios-ipa.yml ← 没有 Mac？推到 GitHub 让云 runner 帮你打 .ipa
 ```
+
+> 早期测时间源用的诊断脚本（`check_sources.*`、`diag_jd_source.ps1`）在结论定稿后已清理，
+> 实测数据留档在下面第二节；需要复测时按文中命令重写即可。
 
 ## 版本迭代
 
@@ -44,7 +48,7 @@ tools\build-ipa.sh          ← macOS 上一条命令打 .ipa
 
 ## 二、京东时间源重做（你反馈的"一会差 700 一会差 400"）
 
-### 实测诊断（`tools\diag_jd_source.ps1` 的真实输出）
+### 实测诊断（当时的脚本已清理，输出留档）
 
 ```
 ===== A) 老方法：抓 item 页 serverTime =====

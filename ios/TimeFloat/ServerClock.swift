@@ -18,13 +18,8 @@ final class ServerClock {
     private(set) var state: State = .idle
     private(set) var errorText = ""
     private(set) var bestRttMs: Int64 = -1
-    private(set) var uncertaintyMs: Int64 = -1
-    private(set) var jitterMs: Int64 = 0
-    private(set) var usedSamples = 0
-    private(set) var totalSamples = 0
     private(set) var strategy = ""
     private(set) var preciseMs = false
-    private(set) var syncCount = 0
     private(set) var synced = false
     private(set) var syncingSinceMono: Int64 = 0
     /// 最近一次「开始校时」的时刻：看门狗用它判断调度链是否断了（自愈兜底）
@@ -124,14 +119,9 @@ final class ServerClock {
         offsetMs = s.offsetMs
         anchorMonoMs = mono
         bestRttMs = s.bestRttMs
-        uncertaintyMs = s.uncertaintyMs
-        jitterMs = s.jitterMs
-        usedSamples = s.usedSamples
-        totalSamples = s.totalSamples
         strategy = s.strategy
         preciseMs = s.preciseMs
         lastOkMonoMs = mono
-        syncCount += 1
         errorText = ""
         syncingSinceMono = 0
         state = .ok
@@ -161,13 +151,6 @@ final class ServerClock {
         return "往返 \(bestRttMs)ms · \(secText(ageMs()))前校准"
     }
 
-    /// 供界面取颜色（0 正常 / 1 偏旧或上轮失败 / 2 还没校上），用颜色代替文字提示
-    var healthLevel: Int {
-        if !synced { return 2 }
-        if isStale || !errorText.isEmpty { return 1 }
-        return 0
-    }
-
     private func secText(_ ms: Int64) -> String {
         if ms == Int64.max { return "从未" }
         if ms < 1000 { return "0s" }
@@ -181,7 +164,6 @@ final class ServerClock {
 struct ClockLine: Identifiable, Equatable {
     let id: String
     let name: String
-    let shortName: String
     let time: String
     let deltaText: String
     let color: Color

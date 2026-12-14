@@ -12,5 +12,4 @@ import android.os.SystemClock
  */
 object Mono {
     fun ms(): Long = SystemClock.elapsedRealtime()
-    fun ns(): Long = SystemClock.elapsedRealtimeNanos()
 }

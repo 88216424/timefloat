@@ -64,17 +64,6 @@ final class ClockHub: ObservableObject {
         }
     }
 
-    func stop() {
-        running = false
-        timer?.invalidate()
-        timer = nil
-        watchdog?.cancel()
-        watchdog = nil
-        for t in loops { t.cancel() }
-        loops.removeAll()
-        // 注意：不动时钟状态，避免下次打开显示成"校时中"
-    }
-
     func refreshAll() {
         // ★ 走 syncLoopOnce 而不是自己 new Task：它会登记 inFlight，
         //   否则手动刷新和看门狗自愈可能同时对同一个源发两轮请求，
@@ -169,7 +158,7 @@ final class ClockHub: ObservableObject {
             if c.id != "bj" {
                 if let t = t, let base = base { delta = Fmt.delta(t - base) + "ms" } else { delta = "--" }
             }
-            return ClockLine(id: c.id, name: c.label, shortName: c.label, time: time,
+            return ClockLine(id: c.id, name: c.label, time: time,
                              deltaText: delta, color: c.accentColor, failed: !c.synced && c.state == .fail)
         }
 

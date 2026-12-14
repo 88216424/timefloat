@@ -5,10 +5,7 @@ struct HttpResult {
     let body: String
     /// 读完响应体那一刻的单调毫秒（用于对齐服务器时间戳，不是墙钟）
     let monoAtRecvMs: Int64
-    /// Date 响应头的 UTC 毫秒（只有秒精度），-1 表示不可用
-    let dateHeaderUtcMs: Int64
     let rttMs: Int64
-    let bytes: Int
 }
 
 /// 极简 HTTP 客户端。和 Android 端保持同一套精度策略：
@@ -62,16 +59,9 @@ enum Http {
         let t1 = monoMs()
         let http = resp as? HTTPURLResponse
         let body = String(data: data, encoding: .utf8) ?? ""
-        var dateMs: Int64 = -1
-        if let raw = http?.value(forHTTPHeaderField: "Date"),
-           let d = parseHttpDate(raw) {
-            dateMs = Int64(d.timeIntervalSince1970 * 1000)
-        }
         return HttpResult(status: http?.statusCode ?? 0,
                           body: body,
                           monoAtRecvMs: t1,
-                          dateHeaderUtcMs: dateMs,
-                          rttMs: t1 - t0,
-                          bytes: data.count)
+                          rttMs: t1 - t0)
     }
 }
