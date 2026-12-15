@@ -192,16 +192,17 @@ class FloatService : Service() {
             }
 
             MotionEvent.ACTION_MOVE -> {
-                handler.removeCallbacks(longPress)
-                if (locked) return true
                 val dx = (e.rawX - downRawX).toInt()
                 val dy = (e.rawY - downRawY).toInt()
-                if (abs(dx) > 8 || abs(dy) > 8) moved = true
-                if (moved) {
-                    lp.x = startX + dx
-                    lp.y = startY + dy
-                    root?.let { wm.updateViewLayout(it, lp) }
+                // 手指多少会抖：超过 8px 才算"动了"。原来一有 MOVE 就取消长按，真机上长按校时几乎触发不了
+                if (abs(dx) > 8 || abs(dy) > 8) {
+                    moved = true
+                    handler.removeCallbacks(longPress)
                 }
+                if (locked || !moved) return true
+                lp.x = startX + dx
+                lp.y = startY + dy
+                root?.let { wm.updateViewLayout(it, lp) }
                 return true
             }
 

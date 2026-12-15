@@ -34,6 +34,7 @@
     <string name="toast_sync_partial">校时结束，还有 %1$d 路没校上</string>
     <string name="toast_slide_hint">向右滑动到底才能停止</string>
     <string name="toast_auth_ok">已获得悬浮窗权限</string>
+    <string name="toast_overlay_manual">请到系统设置里给「三源对时」开启「显示在其他应用上层」</string>
 
     <!-- 可信度卡 -->
     <string name="cross_ok">一致（可信）</string>

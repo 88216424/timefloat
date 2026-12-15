@@ -185,7 +185,6 @@ class NotchSliderView @JvmOverloads constructor(
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                if (e.y < 12f * d) return false
                 dragging = true
                 animateWide(true)
                 parent?.requestDisallowInterceptTouchEvent(true)

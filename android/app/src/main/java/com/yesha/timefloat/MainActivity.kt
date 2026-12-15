@@ -412,9 +412,14 @@ class MainActivity : Activity() {
     }
 
     private fun requestOverlay() {
-        startActivity(
-            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
-        )
+        try {
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            )
+        } catch (_: android.content.ActivityNotFoundException) {
+            // 个别系统没有这个设置页：别崩，告诉用户去哪儿开
+            toast.show(getString(R.string.toast_overlay_manual), GlassToast.Type.ERROR)
+        }
     }
 
     private fun startFloat() {

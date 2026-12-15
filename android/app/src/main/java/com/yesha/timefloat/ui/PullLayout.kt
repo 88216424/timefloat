@@ -313,7 +313,10 @@ class PullLayout @JvmOverloads constructor(
     /** to = 收起的比例：0 = 完全展开，1 = 完全收到屏幕外 */
     private fun animateSheet(to: Float) {
         val h = sheet.height.toFloat().coerceAtLeast(1f)
-        sheetAnim?.cancel()
+        // 先把引用清掉再取消：被取消的动画也会回调 onAnimationEnd，不能让它按"已关闭"把抽屉藏掉
+        val old = sheetAnim
+        sheetAnim = null
+        old?.cancel()
         sheetAnim = ValueAnimator.ofFloat(sheet.translationY / h, to).apply {
             duration = 320L
             interpolator = Anim.sheet
@@ -324,7 +327,7 @@ class PullLayout @JvmOverloads constructor(
             }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
-                    if (!isSheetOpen) {
+                    if (animation === sheetAnim && !isSheetOpen) {
                         sheet.visibility = INVISIBLE
                         scrim.visibility = GONE
                     }

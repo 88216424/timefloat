@@ -69,6 +69,8 @@ class GlassToast @JvmOverloads constructor(
         val showing = visibility == VISIBLE
         text = msg
         this.type = type
+        // 文字长度变了要重新量宽：否则显示期间换一条更长的文字，胶囊不变宽、字被截成"…"
+        requestLayout()
         removeCallbacks(hideLater)
         anim?.cancel()
         contentDescription = msg
