@@ -588,6 +588,7 @@ struct NotchSlider: View {
             let w = geo.size.width
             let step = (w - 40) / CGFloat(max(labels.count - 1, 1))
             let x = 20 + CGFloat(index) * step
+            let progress = CGFloat(index) / CGFloat(max(labels.count - 1, 1))
             VStack(spacing: 0) {
                 // 档位标签：当前档用源色加粗并上移 2
                 ZStack {
@@ -603,10 +604,9 @@ struct NotchSlider: View {
 
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.white.opacity(0.14))
-                    // 已选部分：原型是 28% 的橙色调（压在灰轨上发棕），这里用更鲜明的源色渐变
+                    // 已选部分：源色，深浅跟进度走 —— 进度越短越淡，拉满时就是源色本身
                     Capsule()
-                        .fill(LinearGradient(colors: [tint.opacity(0.85), tint.opacity(0.5)],
-                                             startPoint: .leading, endPoint: .trailing))
+                        .fill(tint.opacity(0.4 + 0.6 * progress))
                         .frame(width: x + 17)
                     ForEach(labels.indices, id: \.self) { i in
                         Circle()

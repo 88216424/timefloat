@@ -382,9 +382,9 @@ struct ContentView: View {
         .frame(maxWidth: .infinity)
         }
         .glass(TopRounded(radius: 28),
-               top: Color(red: 66 / 255.0, green: 66 / 255.0, blue: 72 / 255.0).opacity(0.96),
-               bottom: Color(red: 30 / 255.0, green: 30 / 255.0, blue: 33 / 255.0).opacity(0.96),
-               rim: 0.4)
+               top: Color(red: 66 / 255.0, green: 66 / 255.0, blue: 72 / 255.0),
+               bottom: Color(red: 30 / 255.0, green: 30 / 255.0, blue: 33 / 255.0),
+               rim: 0.4, material: false)
     }
 
     /// 抽屉里的一项：左边名字，右边当前值，下面是控件
