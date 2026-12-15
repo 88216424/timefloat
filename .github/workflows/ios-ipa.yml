@@ -17,6 +17,11 @@ on:
       - "ios/**"
       - ".github/workflows/ios-ipa.yml"
 
+# 同一分支上只构建最新提交：新的推送进来时，排队中或进行中的旧构建自动取消（省 macOS runner 额度）
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   ipa:
     runs-on: macos-latest
