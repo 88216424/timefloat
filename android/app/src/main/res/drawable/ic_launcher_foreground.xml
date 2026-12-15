@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 自适应图标前景层：方案 A「三色环钟」——三段彩色玻璃弧 + 白色指针。由 design/icons/build-icons.mjs 生成，坐标系沿用 1024 的设计稿。 -->
+<!-- 自适应图标前景层：方案 A「三色环钟」——三段彩色玻璃弧 + 白色指针。矢量手绘的源稿不在仓库里，坐标系沿用 1024 的设计稿。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"

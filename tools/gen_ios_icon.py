@@ -2,7 +2,7 @@
 
 用法：先把 1024×1024 的图标原图（满铺、不透明、不带圆角）存成 AppIcon.appiconset/icon-1024.png，再运行本脚本。
 原图是方案 A「三色环钟」：纯黑底上分成绿 / 橙 / 红三段弧的表圈 + 白色指针，
-由 design/icons/build-icons.mjs 生成（SVG 原稿：design/icons/icon-a-ring-clock.svg）。
+原图不在仓库里（生成脚本和 SVG 原稿是一次性的，没有提交）；改图标时直接替换上面的 icon-1024.png 再跑本脚本。
 """
 import json
 import os
