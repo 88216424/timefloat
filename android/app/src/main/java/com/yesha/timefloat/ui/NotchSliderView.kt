@@ -164,7 +164,8 @@ class NotchSliderView @JvmOverloads constructor(
 
         // 滑块：拖动时变宽并略缩
         val tw = (34f + 10f * wide) * d
-        val tx = 20f * d + pos * step + 3f * d - 5f * d * wide
+        // 左沿 = 档位位置 + 3dp，圆钮中心正好落在刻度数字上（数字在 20dp + i * step）
+        val tx = pos * step + 3f * d - 5f * d * wide
         rect.set(tx, top + 3f * d, tx + tw, top + 3f * d + 28f * d)
         val s = 1f - .04f * wide
         canvas.save()

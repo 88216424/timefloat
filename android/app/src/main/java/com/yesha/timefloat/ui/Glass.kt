@@ -183,9 +183,12 @@ object Glass {
         Palette.white(.28f), dp(v, radiusDp), dp(v, 1f)
     )
 
-    /** 底部抽屉：一整块深色厚玻璃，只有上面两个角是圆的 */
+    /**
+     * 底部抽屉：一整块深色厚玻璃，只有上面两个角是圆的。
+     * 原型里它是 62% 不透明 + 36px 背景模糊；原生没有背景模糊，半透明会把主界面的字全透出来，所以做成近乎不透明。
+     */
     fun sheet(v: View, radiusDp: Float): GlassDrawable = GlassDrawable(
-        Palette.mix(0xFF424248.toInt(), alpha = .62f), Palette.mix(0xFF1E1E21.toInt(), alpha = .64f),
+        Palette.mix(0xFF424248.toInt(), alpha = .97f), Palette.mix(0xFF1E1E21.toInt(), alpha = .97f),
         Palette.white(.4f), dp(v, radiusDp), dp(v, 1f)
     ).apply { topOnly = true }
 

@@ -119,7 +119,14 @@ class PullLayout @JvmOverloads constructor(
                     MeasureSpec.makeMeasureSpec((w - 32f * d).toInt(), MeasureSpec.AT_MOST),
                     MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST)
                 )
-                sheet -> c.measure(exactW, MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
+                sheet -> {
+                    // 宽屏上抽屉里的滑块不跟着拉满整屏：内容同样最宽 480dp，抽屉整体居中
+                    val sheetW = minOf(w, maxContent + sheet.paddingLeft + sheet.paddingRight)
+                    c.measure(
+                        MeasureSpec.makeMeasureSpec(sheetW, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST)
+                    )
+                }
                 else -> c.measure(exactW, exactH)
             }
         }
@@ -142,7 +149,10 @@ class PullLayout @JvmOverloads constructor(
                     val top = insetTop + (2f * d).toInt()
                     c.layout(left, top, left + c.measuredWidth, top + c.measuredHeight)
                 }
-                sheet -> c.layout(0, h - c.measuredHeight, w, h)
+                sheet -> {
+                    val left = (w - c.measuredWidth) / 2
+                    c.layout(left, h - c.measuredHeight, left + c.measuredWidth, h)
+                }
                 else -> c.layout(0, 0, w, h)
             }
         }

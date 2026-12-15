@@ -380,8 +380,8 @@ struct ContentView: View {
         .padding(.bottom, 34)
         .frame(maxWidth: .infinity)
         .glass(TopRounded(radius: 28),
-               top: Color(red: 66 / 255.0, green: 66 / 255.0, blue: 72 / 255.0).opacity(0.62),
-               bottom: Color(red: 30 / 255.0, green: 30 / 255.0, blue: 33 / 255.0).opacity(0.64),
+               top: Color(red: 66 / 255.0, green: 66 / 255.0, blue: 72 / 255.0).opacity(0.96),
+               bottom: Color(red: 30 / 255.0, green: 30 / 255.0, blue: 33 / 255.0).opacity(0.96),
                rim: 0.4)
     }
 
