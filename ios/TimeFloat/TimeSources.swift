@@ -14,16 +14,11 @@ protocol TimeSource {
     var id: String { get }
     var label: String { get }
     var preferredSamples: Int { get }
-    var extraUncertaintyMs: Int64 { get }
-    /// 源内部已经做了多次采样聚合（Date 头秒边界交集），Sampler 不该再叠加 rtt/2
-    var selfAggregated: Bool { get }
     func fetch() async throws -> RawSync
 }
 
 extension TimeSource {
     var preferredSamples: Int { Cfg.samplesPerSync }
-    var extraUncertaintyMs: Int64 { 0 }
-    var selfAggregated: Bool { false }
 }
 
 enum Cfg {
@@ -140,12 +135,8 @@ final class BeijingSource: TimeSource {
     /// 上一轮实际用的探针 URL：用来检测"换了主机"，换了就要清空交集器
     private var lastProbeUrl: String?
     private var ntpDownUntilMono: Int64 = 0
-    private var lastModeDateOnly = false
-    private var lastHalfWidthMs: Int64 = 30
 
     var preferredSamples: Int { monoMs() < ntpDownUntilMono ? 1 : Cfg.samplesPerSync }
-    var selfAggregated: Bool { monoMs() < ntpDownUntilMono }
-    var extraUncertaintyMs: Int64 { lastModeDateOnly ? max(lastHalfWidthMs + 8, 10) : 3 }
 
     func fetch() async throws -> RawSync {
         // 1) SNTP
@@ -155,7 +146,6 @@ final class BeijingSource: TimeSource {
                 do {
                     let r = try await SntpClient.request(host: host, timeout: Cfg.sntpTimeout)
                     hostCursor += 1
-                    lastModeDateOnly = false
                     return RawSync(serverUtcMsAtRecv: r.serverUtcMsAtRecv,
                                    monoMsAtRecv: monoMs(),
                                    rttMs: r.rttMs,
@@ -199,8 +189,6 @@ final class BeijingSource: TimeSource {
             throw NSError(domain: "TimeFloat", code: 10,
                           userInfo: [NSLocalizedDescriptionKey: "NTP 不通，HTTP Date 兜底样本不足（\(res.accepted) 次）"])
         }
-        lastModeDateOnly = true
-        lastHalfWidthMs = max(est.halfWidthMs, 8)
         let mono = monoMs()
         return RawSync(serverUtcMsAtRecv: mono + est.offsetMs,
                        monoMsAtRecv: mono,
@@ -215,7 +203,6 @@ final class BeijingSource: TimeSource {
 final class TaobaoSource: TimeSource {
     let id = "taobao"
     let label = "淘宝"
-    var extraUncertaintyMs: Int64 { 5 }
 
     func fetch() async throws -> RawSync {
         let url = Cfg.taobaoUrl + "?_=\(Int(Date().timeIntervalSince1970 * 1000))"
@@ -257,15 +244,11 @@ final class JdSource: TimeSource {
     let id = "jd"
     let label = "京东"
     var preferredSamples: Int { 1 }
-    var selfAggregated: Bool { true }
 
     private let intersector = DateIntersector()
-    private var lastHalfWidthMs: Int64 = 30
     private var goodUrl: String?
     /// 上一轮实际用的探针 URL（换主机时要清空交集器）
     private var lastProbeUrl: String?
-
-    var extraUncertaintyMs: Int64 { max(lastHalfWidthMs + 8, 10) }
 
     func fetch() async throws -> RawSync {
         var urls = Cfg.jdProbeUrls
@@ -297,7 +280,6 @@ final class JdSource: TimeSource {
             throw NSError(domain: "TimeFloat", code: 20,
                           userInfo: [NSLocalizedDescriptionKey: "京东 Date 头样本不足（本轮有效 \(res.accepted) 次）"])
         }
-        lastHalfWidthMs = max(est.halfWidthMs, 8)
         let mono = monoMs()
         return RawSync(serverUtcMsAtRecv: mono + est.offsetMs,
                        monoMsAtRecv: mono,

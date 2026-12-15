@@ -28,20 +28,6 @@ interface TimeSource {
     val preferredSamples: Int
         get() = com.yesha.timefloat.Config.SAMPLES_PER_SYNC
 
-    /**
-     * 该源固有的系统性误差余量（毫秒），会加进不确定度显示里。
-     * 例如 HTTP Date 头只有秒精度，就额外加 500ms；SSR 页面 TTFB 抖动大就加 80ms。
-     */
-    val extraUncertaintyMs: Long
-        get() = 0L
-
-    /**
-     * 该源自己已经做了多次采样聚合（比如 Date 头的秒边界交集），
-     * 那么 Sampler 就不该再给它的结果叠一个 rtt/2 —— 否则是重复计算误差。
-     */
-    val selfAggregated: Boolean
-        get() = false
-
     /** 抓一次服务器时间；失败直接抛异常 */
     @Throws(Exception::class)
     fun fetch(): RawSync

@@ -119,21 +119,9 @@ class BeijingSource : TimeSource {
     @Volatile
     private var ntpDownUntilMono = 0L
 
-    @Volatile
-    private var lastModeDateOnly = false
-
-    @Volatile
-    private var lastHalfWidthMs = 30L
-
     /** 走 Date 兜底时，交集本身就是多次采样的结果，不需要 Sampler 再多轮 */
     override val preferredSamples: Int
         get() = if (Mono.ms() < ntpDownUntilMono) 1 else Config.SAMPLES_PER_SYNC
-
-    override val selfAggregated: Boolean
-        get() = Mono.ms() < ntpDownUntilMono
-
-    override val extraUncertaintyMs: Long
-        get() = if (lastModeDateOnly) (lastHalfWidthMs + 8).coerceAtLeast(10) else 3L
 
     override fun fetch(): RawSync {
         if (!Net.online()) throw IOException("手机没有网络")
@@ -143,7 +131,6 @@ class BeijingSource : TimeSource {
             for (h in rotator.take(Config.SNTP_HOSTS_PER_SAMPLE)) {
                 try {
                     val r = SntpClient.request(h)
-                    lastModeDateOnly = false
                     return RawSync(
                         serverUtcMsAtRecv = r.serverUtcMsAtRecv,
                         monoMsAtRecv = Mono.ms(),
@@ -185,8 +172,6 @@ class BeijingSource : TimeSource {
         if (burst.url != null) lastProbeUrl = burst.url
         val est = intersector.estimate()
             ?: throw IOException("NTP 不通，HTTP Date 兜底样本不足（本轮有效 ${burst.accepted} 次）")
-        lastModeDateOnly = true
-        lastHalfWidthMs = est.halfWidthMs.coerceAtLeast(8)
         val mono = Mono.ms()
         return RawSync(
             serverUtcMsAtRecv = mono + est.offsetMs,
@@ -205,7 +190,6 @@ class TaobaoSource : TimeSource {
     override val id = "taobao"
     override val label = "淘宝"
     override val preferredSamples = Config.SAMPLES_PER_SYNC
-    override val extraUncertaintyMs = 5L
 
     override fun fetch(): RawSync {
         if (!Net.online()) throw IOException("手机没有网络")
@@ -266,7 +250,6 @@ class JdSource : TimeSource {
 
     /** 内部自己做 12 次采样，所以交给 Sampler 的轮数就是 1 */
     override val preferredSamples = 1
-    override val selfAggregated = true
 
     private val intersector = DateIntersector()
 
@@ -275,13 +258,7 @@ class JdSource : TimeSource {
     private var lastProbeUrl: String? = null
 
     @Volatile
-    private var lastHalfWidthMs = 30L
-
-    @Volatile
     private var goodUrl: String? = null
-
-    override val extraUncertaintyMs: Long
-        get() = (lastHalfWidthMs + 8).coerceAtLeast(10)
 
     override fun fetch(): RawSync {
         if (!Net.online()) throw IOException("手机没有网络")
@@ -312,7 +289,6 @@ class JdSource : TimeSource {
         val est = intersector.estimate()
             ?: throw IOException("京东 Date 头样本不足（本轮有效 ${burst.accepted} 次）")
 
-        lastHalfWidthMs = est.halfWidthMs.coerceAtLeast(8)
         val mono = Mono.ms()
         return RawSync(
             serverUtcMsAtRecv = mono + est.offsetMs,

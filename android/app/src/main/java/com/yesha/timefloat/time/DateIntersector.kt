@@ -30,10 +30,6 @@ class DateIntersector(private val window: Int = 28) {
     private var lastMonoMs = 0L
 
     @Volatile
-    var totalAccepted: Int = 0
-        private set
-
-    @Volatile
     var lastMinRttMs: Long = -1
         private set
 
@@ -46,7 +42,6 @@ class DateIntersector(private val window: Int = 28) {
         lastMonoMs = monoNowMs
         list.addLast(Constraint(sample.lowerBoundOffsetMs, sample.marginMs))
         while (list.size > window) list.removeFirst()
-        totalAccepted++
         if (lastMinRttMs < 0 || sample.rttMs < lastMinRttMs) lastMinRttMs = sample.rttMs
         return estimate() != null
     }

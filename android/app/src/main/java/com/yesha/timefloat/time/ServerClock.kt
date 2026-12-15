@@ -70,8 +70,6 @@ class ServerClock(val source: TimeSource) {
     @Volatile private var anchorMonoMs: Long = 0
     @Volatile private var synced = false
 
-    val isSynced: Boolean get() = synced
-
     /** 当前服务器 UTC 毫秒；从未成功校时则返回 null（界面必须显示占位符，不能拿墙钟冒充） */
     fun utcMsOrNull(): Long? {
         if (!synced) return null

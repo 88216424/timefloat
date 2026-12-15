@@ -33,7 +33,6 @@ final class ClockHub: ObservableObject {
     func clock(_ id: String) -> ServerClock? { clocks.first { $0.id == id } }
 
     private var timer: Timer?
-    private var loops: [Task<Void, Never>] = []
     private var watchdog: Task<Void, Never>?
     /// 正在校时中的源（防止看门狗和主循环同时给同一个源发请求）
     private var inFlight: Set<String> = []
@@ -53,7 +52,7 @@ final class ClockHub: ObservableObject {
         RunLoop.main.add(t, forMode: .common)
         timer = t
         for c in clocks {
-            loops.append(Task { [weak self] in await self?.syncLoop(c) })
+            _ = Task { [weak self] in await self?.syncLoop(c) }
         }
         watchdog = Task { [weak self] in
             while true {

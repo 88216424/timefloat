@@ -19,7 +19,6 @@ enum Palette {
 
     static let ok = Color(red: 0.20, green: 0.78, blue: 0.35)
     static let warn = Color(red: 1.00, green: 0.76, blue: 0.03)
-    static let danger = Color(red: 1.00, green: 0.55, blue: 0.52)
 }
 
 struct ContentView: View {
