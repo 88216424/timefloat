@@ -55,6 +55,7 @@ class NotchSliderView @JvmOverloads constructor(
     }
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Palette.white(.14f) }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val fillCache = GradientCache()
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Palette.alpha(Palette.T2, .55f) }
     private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x80000000.toInt() }
@@ -155,8 +156,12 @@ class NotchSliderView @JvmOverloads constructor(
 
         rect.set(0f, top, w, top + h)
         canvas.drawRoundRect(rect, r, r, trackPaint)
-        fillPaint.color = Palette.mix(tint, alpha = .28f)
+        // 已选部分：原型是 28% 的橙色调（压在灰轨上发棕），这里用更鲜明的源色渐变，和界面其它橙色一致
         rect.set(0f, top, 20f * d + pos * step + 17f * d, top + h)
+        fillPaint.shader = fillCache.get(
+            GradientCache.HORIZONTAL, rect.left, rect.top, rect.right, rect.bottom,
+            Palette.alpha(tint, .85f), Palette.alpha(tint, .5f)
+        )
         canvas.drawRoundRect(rect, r, r, fillPaint)
         for (i in values.indices) {
             canvas.drawCircle(20f * d + i * step, top + h / 2f, 2f * d, dotPaint)

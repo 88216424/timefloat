@@ -63,7 +63,7 @@ struct ContentView: View {
 
                 VStack {
                     Spacer(minLength: 0)
-                    sheet.offset(y: sheetOpen ? 0 : 700)
+                    sheet.frame(maxHeight: geo.size.height).offset(y: sheetOpen ? 0 : 700)
                 }
                 .allowsHitTesting(sheetOpen)
 
@@ -315,6 +315,7 @@ struct ContentView: View {
     }
 
     private var sheet: some View {
+        ScrollView {
         VStack(spacing: 0) {
             Capsule()
                 .fill(Color.white.opacity(0.22))
@@ -379,6 +380,7 @@ struct ContentView: View {
         .padding(.top, 8)
         .padding(.bottom, 34)
         .frame(maxWidth: .infinity)
+        }
         .glass(TopRounded(radius: 28),
                top: Color(red: 66 / 255.0, green: 66 / 255.0, blue: 72 / 255.0).opacity(0.96),
                bottom: Color(red: 30 / 255.0, green: 30 / 255.0, blue: 33 / 255.0).opacity(0.96),

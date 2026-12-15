@@ -603,7 +603,11 @@ struct NotchSlider: View {
 
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.white.opacity(0.14))
-                    Capsule().fill(tint.opacity(0.28)).frame(width: x + 17)
+                    // 已选部分：原型是 28% 的橙色调（压在灰轨上发棕），这里用更鲜明的源色渐变
+                    Capsule()
+                        .fill(LinearGradient(colors: [tint.opacity(0.85), tint.opacity(0.5)],
+                                             startPoint: .leading, endPoint: .trailing))
+                        .frame(width: x + 17)
                     ForEach(labels.indices, id: \.self) { i in
                         Circle()
                             .fill(Palette.t2.opacity(0.55))
