@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   ipa:
-    # 拿不到 macOS runner 时 GitHub 等 15 分钟就会放弃（作业注解 "not acquired by Runner"），那不是编译错误，点 Re-run jobs 重试。
+    # （第 2 次触发）拿不到 macOS runner 时 GitHub 等 15 分钟就会放弃（作业注解 "not acquired by Runner"），那不是编译错误，点 Re-run jobs 重试。
     runs-on: macos-latest
     timeout-minutes: 30
     env:
