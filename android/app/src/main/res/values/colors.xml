@@ -10,11 +10,10 @@
     <color name="bg_deep">#FF0A0C10</color>
     <color name="divider">#1FFFFFFF</color>
 
-    <!-- 文字：4 档就够 -->
+    <!-- 文字：3 档就够 -->
     <color name="text_primary">#FFFFFFFF</color>     <!-- 标题、时间数字 -->
     <color name="text_secondary">#B3FFFFFF</color>   <!-- 名称、设置项文字（70% 白） -->
     <color name="text_tertiary">#80FFFFFF</color>    <!-- 说明、脚注（50% 白） -->
-    <color name="text_button">#E6FFFFFF</color>      <!-- 次要按钮文字（90% 白） -->
 
     <!-- 语义色 -->
     <color name="accent">#FFFF6A00</color>

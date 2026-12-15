@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 根布局不设背景：主题的 windowBackground 已经是 bg_deep，再画一层是重复绘制（Overdraw） -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_deep"
     android:fillViewport="true">
 
     <LinearLayout
@@ -43,7 +44,7 @@
                 android:id="@+id/tvLocalSkewMain"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="本机墙钟：正在校时…"
+                tools:text="本机墙钟：正在校时…"
                 android:textColor="@color/warn"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -53,7 +54,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="三源互差：等待校时"
+                tools:text="三源互差：等待校时"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
 
@@ -92,7 +93,7 @@
                     android:fontFamily="monospace"
                     android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:text="--:--:--.---"
+                    tools:text="--:--:--.---"
                     android:textColor="@color/src_bj"
                     android:textSize="21sp" />
 
@@ -108,9 +109,9 @@
                     android:paddingTop="2dp"
                     android:paddingEnd="8dp"
                     android:paddingBottom="2dp"
-                    android:text="基准"
+                    tools:text="基准"
                     android:textColor="@color/text_secondary"
-                    android:textSize="10sp" />
+                    android:textSize="11sp" />
             </LinearLayout>
 
             <!-- 淘宝 -->
@@ -147,7 +148,7 @@
                     android:fontFamily="monospace"
                     android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:text="--:--:--.---"
+                    tools:text="--:--:--.---"
                     android:textColor="@color/src_tb"
                     android:textSize="21sp" />
 
@@ -163,9 +164,9 @@
                     android:paddingTop="2dp"
                     android:paddingEnd="8dp"
                     android:paddingBottom="2dp"
-                    android:text="--"
+                    tools:text="--"
                     android:textColor="@color/text_secondary"
-                    android:textSize="10sp" />
+                    android:textSize="11sp" />
             </LinearLayout>
 
             <!-- 京东 -->
@@ -202,7 +203,7 @@
                     android:fontFamily="monospace"
                     android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:text="--:--:--.---"
+                    tools:text="--:--:--.---"
                     android:textColor="@color/src_jd"
                     android:textSize="21sp" />
 
@@ -218,9 +219,9 @@
                     android:paddingTop="2dp"
                     android:paddingEnd="8dp"
                     android:paddingBottom="2dp"
-                    android:text="--"
+                    tools:text="--"
                     android:textColor="@color/text_secondary"
-                    android:textSize="10sp" />
+                    android:textSize="11sp" />
             </LinearLayout>
 
             <TextView
@@ -291,7 +292,7 @@
                     android:paddingTop="3dp"
                     android:paddingEnd="10dp"
                     android:paddingBottom="3dp"
-                    android:text="显示：淘宝"
+                    tools:text="显示：淘宝"
                     android:textColor="@color/src_tb"
                     android:textSize="11sp" />
             </LinearLayout>
@@ -394,7 +395,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:text="不透明度：94%"
+                tools:text="不透明度：94%"
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp" />
 
@@ -411,7 +412,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:text="字号：100%"
+                tools:text="字号：100%"
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp" />
 

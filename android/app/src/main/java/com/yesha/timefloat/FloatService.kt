@@ -1,5 +1,6 @@
 package com.yesha.timefloat
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -129,8 +130,11 @@ class FloatService : Service() {
 
     // ------------------------------------------------------------------ 视图
 
+    // 悬浮窗的根视图直接交给 WindowManager，布局参数由 addView(view, lp) 给出，
+    // 所以 inflate 时不需要父容器（lint 的 InflateParams 在这里是误报）
+    @SuppressLint("InflateParams")
     private fun attachView() {
-        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+        if (!Settings.canDrawOverlays(this)) {
             stopSelf()
             return
         }
@@ -158,6 +162,9 @@ class FloatService : Service() {
         }
         view.findViewById<TextView>(R.id.btnClose).setOnClickListener { stopSelf() }
 
+        // 卡片本身没有"点按"动作（只有拖动和长按），可点的操作在两个按钮上；
+        // lint 建议的 performClick 在这里没有对应的行为
+        @SuppressLint("ClickableViewAccessibility")
         view.setOnTouchListener { _, e -> onCardTouch(e) }
 
         val lp = WindowManager.LayoutParams(
@@ -427,8 +434,7 @@ class FloatService : Service() {
 
         fun isRunning(ctx: Context): Boolean = alive
 
-        fun hasOverlayPermission(ctx: Context): Boolean =
-            Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(ctx)
+        fun hasOverlayPermission(ctx: Context): Boolean = Settings.canDrawOverlays(ctx)
 
         fun start(ctx: Context) {
             val intent = Intent(ctx, FloatService::class.java)

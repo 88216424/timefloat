@@ -73,6 +73,7 @@ class MainActivity : Activity() {
     private val lastDotColorById = HashMap<String, Int>()
     private val lastDeltaColorById = HashMap<String, Int>()
     private val lastTimeAlphaById = HashMap<String, Float>()
+    private val lastTimeTextById = HashMap<String, String>()
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -103,6 +104,7 @@ class MainActivity : Activity() {
         tvTimeTaobao = findViewById(R.id.tvTimeTaobao)
         tvTimeJd = findViewById(R.id.tvTimeJd)
         tvDeltaBj = findViewById(R.id.tvDeltaBj)
+        tvDeltaBj.text = "基准"   // 固定文案：onCreate 设一次就够，renderFast 每帧都跑
         tvDeltaTaobao = findViewById(R.id.tvDeltaTaobao)
         tvDeltaJd = findViewById(R.id.tvDeltaJd)
 
@@ -209,7 +211,8 @@ class MainActivity : Activity() {
         ""
     }
 
-    private fun invalidateRenderCache() {        lastSkewText = null
+    private fun invalidateRenderCache() {
+        lastSkewText = null
         lastSkewColor = Int.MIN_VALUE
         lastFloatSrcText = null
         lastFloatSrcColor = Int.MIN_VALUE
@@ -217,6 +220,7 @@ class MainActivity : Activity() {
         lastDotColorById.clear()
         lastDeltaColorById.clear()
         lastTimeAlphaById.clear()
+        lastTimeTextById.clear()
     }
 
     override fun onPause() {
@@ -250,10 +254,6 @@ class MainActivity : Activity() {
     }
 
     private fun requestOverlay() {
-        if (Build.VERSION.SDK_INT < 23) {
-            toast("当前系统无需授权")
-            return
-        }
         if (Settings.canDrawOverlays(this)) {
             toast("悬浮窗权限已授予")
             return
@@ -281,7 +281,7 @@ class MainActivity : Activity() {
     private fun refreshOverlayState() {
         val ok = FloatService.hasOverlayPermission(this)
         tvOverlayState.text = if (ok) "悬浮窗权限：已授予" else "悬浮窗权限：未授予（点上面按钮去开）"
-        tvOverlayState.setTextColor(if (ok) Color.parseColor("#FF34C759") else Color.parseColor("#FFFF453A"))
+        tvOverlayState.setTextColor(if (ok) getColor(R.color.ok) else getColor(R.color.danger_fill))
     }
 
     // ------------------------------------------------------------------ 渲染
@@ -299,7 +299,6 @@ class MainActivity : Activity() {
         setTime(tvTimeTaobao, "taobao", tb, showMs)
         setTime(tvTimeJd, "jd", jd, showMs)
 
-        tvDeltaBj.text = "基准"
         setDelta(tvDeltaTaobao, "taobao", tb, bj)
         setDelta(tvDeltaJd, "jd", jd, bj)
 
@@ -345,9 +344,9 @@ class MainActivity : Activity() {
             else
                 "本机墙钟比${selClock.label}服务器慢 ${-fast}ms"
             skewColor = when {
-                abs(fast) <= 50 -> Color.parseColor("#FF34C759")
+                abs(fast) <= 50 -> getColor(R.color.ok)
                 abs(fast) <= 200 -> Color.parseColor("#FFFFC107")
-                else -> Color.parseColor("#FFFF453A")
+                else -> getColor(R.color.danger_fill)
             }
         }
         if (lastSkewText != skewText) {
@@ -375,7 +374,7 @@ class MainActivity : Activity() {
         tvCross.setTextColor(
             when {
                 cross.level < 0 -> Color.parseColor("#80FFFFFF")
-                cross.level == 0 -> Color.parseColor("#FF34C759")
+                cross.level == 0 -> getColor(R.color.ok)
                 cross.level == 1 -> Color.parseColor("#FFFFC107")
                 else -> Color.parseColor("#FFFF8B84")
             }
@@ -411,10 +410,15 @@ class MainActivity : Activity() {
     }
 
     private fun setTime(tv: TextView, id: String, t: Long?, showMs: Boolean) {
-        tv.text = when {
+        val text = when {
             t == null -> "--:--:--.---"
             showMs -> Fmt.hms(t)
             else -> Fmt.hms8(t) + "     "
+        }
+        // 关掉毫秒时文字每秒才变一次：没变就不碰控件（setText 会触发一次测量布局）
+        if (lastTimeTextById[id] != text) {
+            tv.text = text
+            lastTimeTextById[id] = text
         }
         val alpha = if (t == null) 0.45f else 1f
         if (lastTimeAlphaById[id] != alpha) {
@@ -435,7 +439,7 @@ class MainActivity : Activity() {
             color = when {
                 abs(d) <= 30 -> Color.parseColor("#B3FFFFFF")
                 abs(d) <= 200 -> Color.parseColor("#FFFFC107")
-                else -> Color.parseColor("#FFFF453A")
+                else -> getColor(R.color.danger_fill)
             }
         }
         if (tv.text != text) tv.text = text
@@ -481,8 +485,8 @@ class MainActivity : Activity() {
     }
 
     private fun updateLabels() {
-        tvAlpha.text = "不透明度：${20 + sbAlpha.progress}%"
-        tvScale.text = "字号：${60 + sbScale.progress}%"
+        tvAlpha.text = getString(R.string.label_alpha, 20 + sbAlpha.progress)
+        tvScale.text = getString(R.string.label_scale, 60 + sbScale.progress)
     }
 
     private fun saveAppearance() {

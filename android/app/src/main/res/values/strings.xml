@@ -14,6 +14,9 @@
     <string name="start_float">启动悬浮窗</string>
     <string name="stop_float">停止悬浮窗</string>
     <string name="sync_now">立即校时</string>
+    <!-- 外观两项的当前值：%1$d = 百分比（%% 转义成字面量 %） -->
+    <string name="label_alpha">不透明度：%1$d%%</string>
+    <string name="label_scale">字号：%1$d%%</string>
     <!-- 与本轮新规则一致：运行中禁止换源 -->
     <string name="pick_hint">启动悬浮窗前点一下要盯的那路；悬浮窗运行中不能切换（防止抢购时看错时间）</string>
     <string name="sec_window">悬浮窗</string>
