@@ -4,7 +4,6 @@ import UIKit
 /// 方案 C「一屏」的调色板：纯黑底、三路源色、玻璃用的白度。
 /// 与 Android 端 ui/Palette.kt 一一对应；原型里散在 CSS 变量中的颜色都收在这里。
 enum Palette {
-    static let bg = Color.black
     static let t1 = Color.white
     static let t2 = Color(red: 0xA1 / 255.0, green: 0xA1 / 255.0, blue: 0xAA / 255.0)        // #A1A1AA
     static let t3 = Color(red: 0x6E / 255.0, green: 0x6E / 255.0, blue: 0x76 / 255.0)        // #6E6E76

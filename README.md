@@ -12,7 +12,6 @@ dist\
 android\                    ← Android 完整工程（Kotlin，零第三方依赖）
 ios\                        ← iOS 完整工程（Swift，单 target，带 PiP 渲染器）
 tools\build-ipa.sh          ← macOS 上一条命令打 .ipa
-tools\check_ipa.py          ← 发版前检测 ipa（结构/Info.plist/Mach-O/未签名/与源码一致）
 tools\gen_ios_icon.py       ← 重新生成 AppIcon 全套尺寸
 tools\sync-atomic.ps1       ← 多文件合成一个 commit（只触发 1 次云编译）
 tools\sync-via-api.ps1      ← git 协议被阻时用 GitHub API 提交
