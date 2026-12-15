@@ -36,6 +36,7 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="36dp"
+                android:clipChildren="false"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -53,7 +54,6 @@
                     android:id="@+id/cSync"
                     android:layout_width="36dp"
                     android:layout_height="36dp"
-                    android:layout_marginEnd="-6dp"
                     android:contentDescription="@string/sync_now" />
             </LinearLayout>
 
@@ -69,10 +69,12 @@
                 tools:ignore="InefficientWeight" />
 
             <!-- 三枚玻璃胶囊：只看 秒.毫秒 -->
+            <!-- 70dp = 60dp 胶囊 + 上面 10dp 给对号；负边距把多出来的 10dp 收回去，胶囊位置不变 -->
             <com.yesha.timefloat.ui.SourcePillsView
                 android:id="@+id/cPills"
                 android:layout_width="match_parent"
-                android:layout_height="60dp" />
+                android:layout_height="70dp"
+                android:layout_marginTop="-10dp" />
 
             <!-- 可信度卡：三源互差 + 本机墙钟偏差 -->
             <com.yesha.timefloat.ui.TrustCardView
@@ -154,6 +156,8 @@
         android:id="@+id/cSheet"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:clickable="true"
+        android:focusable="true"
         android:orientation="vertical"
         android:paddingStart="18dp"
         android:paddingTop="8dp"

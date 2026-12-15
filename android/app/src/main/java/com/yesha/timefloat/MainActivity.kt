@@ -23,10 +23,12 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.widget.FrameLayout
 import android.widget.TextView
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
@@ -78,6 +80,8 @@ class MainActivity : Activity() {
     private lateinit var rowMs: View
     private lateinit var rowLock: View
     private lateinit var preview: FloatCard
+    private lateinit var previewHolder: ViewGroup
+    private lateinit var previewRoot: View
 
     private var attached = false
     private var running = false
@@ -163,9 +167,16 @@ class MainActivity : Activity() {
         // 抽屉里的预览：和真正的悬浮窗同一个布局、同一段渲染代码
         val holder = findViewById<ViewGroup>(R.id.cPreview)
         holder.background = PreviewBackdrop(16f * d)
-        val previewRoot = LayoutInflater.from(this).inflate(R.layout.float_clock, holder, false)
-        holder.addView(previewRoot)
+        previewHolder = holder
+        previewRoot = LayoutInflater.from(this).inflate(R.layout.float_clock, holder, false)
+        holder.addView(
+            previewRoot,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER
+            )
+        )
         preview = FloatCard(previewRoot.findViewById(R.id.card))
+        holder.post { fitPreview() }
 
         pills.onSelect = { pickSource(IDS[it]) }
         syncMini.onSync = { sync(SOURCE_BUTTON) }
@@ -255,6 +266,18 @@ class MainActivity : Activity() {
         preview.setName(ServerClock.fullName(id))
         preview.setLook(scalePct / 100f, id, showMs, resources.displayMetrics.widthPixels)
         preview.card.alpha = alphaPct / 100f
+        // 字号变了卡片宽度跟着变，等布局走完再按新宽度缩放
+        previewHolder.post { fitPreview() }
+    }
+
+    /** 预览卡片比预览框宽时整体等比缩小，让它完整落在框里（真悬浮窗不缩，它按屏宽自适应） */
+    private fun fitPreview() {
+        val avail = previewHolder.width - (16f * resources.displayMetrics.density).toInt()
+        val natural = previewRoot.width
+        if (avail <= 0 || natural <= 0) return
+        val k = minOf(1f, avail.toFloat() / natural)
+        previewRoot.scaleX = k
+        previewRoot.scaleY = k
     }
 
     private fun loadPrefs() {
@@ -554,7 +577,7 @@ class MainActivity : Activity() {
     private fun secOf(c: ServerClock): String {
         val t = c.utcMsOrNull() ?: return "--.---"
         val s = Fmt.hms(t)
-        return if (showMs) s.substring(5) else s.substring(5, 8)
+        return if (showMs) s.substring(6) else s.substring(6, 8)
     }
 
     companion object {

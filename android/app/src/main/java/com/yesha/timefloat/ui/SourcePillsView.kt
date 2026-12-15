@@ -57,6 +57,8 @@ class SourcePillsView @JvmOverloads constructor(
 
     private val d = resources.displayMetrics.density
     private val gap = 8f * d
+    // 对号圆徽要探出胶囊上沿 7dp：视图内部给它留出这一截，免得画到边界外被裁掉
+    private val top = 10f * d
     private val sp = { v: Float ->
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, v, resources.displayMetrics)
     }
@@ -100,7 +102,7 @@ class SourcePillsView @JvmOverloads constructor(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        setMeasuredDimension(resolveSize((300f * d).toInt(), widthMeasureSpec), (60f * d).toInt())
+        setMeasuredDimension(resolveSize((300f * d).toInt(), widthMeasureSpec), ((60f + 10f) * d).toInt())
     }
 
     fun setTimes(a: String, b: String, c: String) {
@@ -157,9 +159,11 @@ class SourcePillsView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         val w = (width - 2f * gap) / 3f
-        val h = height.toFloat()
+        val h = height.toFloat() - top
         if (w <= 0f || h <= 0f) return
         val r = h / 2f
+        canvas.save()
+        canvas.translate(0f, top)
 
         // 选源底：实色（源色 + 深底），垫在玻璃胶囊下面
         val sx = selPos * (w + gap)
@@ -221,6 +225,7 @@ class SourcePillsView @JvmOverloads constructor(
         checkPath.lineTo(bx - 0.8f * d, by + 2.6f * d)
         checkPath.lineTo(bx + 3.4f * d, by - 2.6f * d)
         canvas.drawPath(checkPath, checkPaint)
+        canvas.restore()
     }
 
     private fun indexAt(x: Float): Int {

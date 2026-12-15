@@ -211,7 +211,7 @@ final class ClockHub: ObservableObject {
     private func secText(_ c: ServerClock, showMs: Bool) -> String {
         guard let t = c.utcMsOrNil() else { return "--.---" }
         let text = Fmt.hms(t)
-        let sec = text.dropFirst(5).prefix(2)
+        let sec = text.dropFirst(6).prefix(2)
         return showMs ? String(sec + text.suffix(4)) : String(sec)
     }
 }

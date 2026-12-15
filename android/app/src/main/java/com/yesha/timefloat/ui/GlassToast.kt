@@ -61,7 +61,8 @@ class GlassToast @JvmOverloads constructor(
     init {
         background = Glass.toast(this, 23f)
         visibility = GONE
-        setOnClickListener { hide() }
+        // 不拦截触摸：它盖在标题栏上方时，下面的校时钮照样能点
+        isClickable = false
     }
 
     fun show(msg: String, type: Type) {

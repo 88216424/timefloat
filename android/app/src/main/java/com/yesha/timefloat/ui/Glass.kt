@@ -189,10 +189,13 @@ object Glass {
         Palette.white(.4f), dp(v, radiusDp), dp(v, 1f)
     ).apply { topOnly = true }
 
-    /** 轻提示：亮一点的玻璃胶囊 */
+    /**
+     * 轻提示：玻璃胶囊，但近乎不透明。
+     * 它压在标题栏上（矮屏上时钟的源名行紧贴标题栏下方），半透明的话背后的字会透出来和提示文字搅在一起。
+     */
     fun toast(v: View, radiusDp: Float): GlassDrawable = GlassDrawable(
-        Palette.white(.2f), Palette.white(.08f), Palette.white(.6f),
-        dp(v, radiusDp), dp(v, 1f)
+        Palette.mix(0xFF4A4A50.toInt(), alpha = .96f), Palette.mix(0xFF2A2A2E.toInt(), alpha = .96f),
+        Palette.white(.6f), dp(v, radiusDp), dp(v, 1f)
     )
 
     /** 悬浮窗卡片 */

@@ -6,11 +6,13 @@ import android.annotation.SuppressLint
 import android.animation.ValueAnimator
 import android.content.Context
 import android.util.AttributeSet
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.ScrollView
 import com.yesha.timefloat.R
 import kotlin.math.abs
@@ -99,6 +101,13 @@ class PullLayout @JvmOverloads constructor(
         setMeasuredDimension(w, h)
         val exactW = MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY)
         val exactH = MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY)
+        // 宽屏（平板 / 折叠屏 / 横屏）上不让内容无限拉宽：最宽 480dp，居中
+        val inner = content.getChildAt(0)
+        val innerLp = inner.layoutParams as FrameLayout.LayoutParams
+        val maxContent = (480f * d).toInt()
+        innerLp.width = if (w - inner.paddingLeft - inner.paddingRight > maxContent) maxContent
+        else FrameLayout.LayoutParams.MATCH_PARENT
+        innerLp.gravity = Gravity.CENTER_HORIZONTAL
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             when (c) {
@@ -129,7 +138,8 @@ class PullLayout @JvmOverloads constructor(
                 }
                 toast -> {
                     val left = (w - c.measuredWidth) / 2
-                    val top = insetTop + (52f * d).toInt()
+                    // 压在标题栏上方：矮屏上时钟的源名行紧贴标题栏下方，放下面会叠在一起
+                    val top = insetTop + (2f * d).toInt()
                     c.layout(left, top, left + c.measuredWidth, top + c.measuredHeight)
                 }
                 sheet -> c.layout(0, h - c.measuredHeight, w, h)
@@ -278,17 +288,18 @@ class PullLayout @JvmOverloads constructor(
         sheet.visibility = VISIBLE
         scrim.visibility = VISIBLE
         if (sheet.translationY == 0f) sheet.translationY = sheet.height.toFloat()
-        animateSheet(1f)
+        animateSheet(0f)
         onSheetChanged?.invoke(true)
     }
 
     fun closeSheet() {
         if (!isSheetOpen) return
         isSheetOpen = false
-        animateSheet(0f)
+        animateSheet(1f)
         onSheetChanged?.invoke(false)
     }
 
+    /** to = 收起的比例：0 = 完全展开，1 = 完全收到屏幕外 */
     private fun animateSheet(to: Float) {
         val h = sheet.height.toFloat().coerceAtLeast(1f)
         sheetAnim?.cancel()
@@ -298,7 +309,7 @@ class PullLayout @JvmOverloads constructor(
             addUpdateListener {
                 val p = it.animatedValue as Float
                 sheet.translationY = p * h
-                scrim.alpha = p
+                scrim.alpha = 1f - p
             }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
