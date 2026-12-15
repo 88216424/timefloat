@@ -49,9 +49,9 @@ final class PipClockRenderer: NSObject, ObservableObject {
     private let fps: Int32 = 15
 
     /// 由外部提供当前要显示的时钟（选中的那一路）
-    private let clockProvider: () -> ServerClock
+    private let clockProvider: @MainActor () -> ServerClock
 
-    init(clock: @escaping () -> ServerClock) {
+    init(clock: @escaping @MainActor () -> ServerClock) {
         self.clockProvider = clock
         super.init()
         displayLayer.videoGravity = .resizeAspect
@@ -62,14 +62,14 @@ final class PipClockRenderer: NSObject, ObservableObject {
 
     /// App 内的预览：进前台就先把时间基和帧循环准备好，让那个小预览框立刻显示时间
     /// （以前只在点「启动画中画」时才初始化，所以启动前预览是**全黑**的一块）
-    func preparePreview() {
+    @MainActor func preparePreview() {
         guard Self.isSupported else { return }
         if timebase == nil { configureTimebase() }
         renderFrame(force: true)
         if timer == nil { startFrameLoop() }
     }
 
-    func start() {
+    @MainActor func start() {
         guard Self.isSupported else {
             status = "此设备不支持画中画"
             return
@@ -236,7 +236,7 @@ final class PipClockRenderer: NSObject, ObservableObject {
     private func startFrameLoop() {
         timer?.invalidate()
         let t = Timer(timeInterval: 1.0 / Double(fps), repeats: true) { [weak self] _ in
-            self?.renderFrame()
+            Task { @MainActor in self?.renderFrame() }
         }
         RunLoop.main.add(t, forMode: .common)
         timer = t
@@ -244,7 +244,7 @@ final class PipClockRenderer: NSObject, ObservableObject {
 
     // MARK: - 逐帧绘制
 
-    private func renderFrame(force: Bool = false) {
+    @MainActor private func renderFrame(force: Bool = false) {
         frameIndex += 1
         tickCount += 1
         // 画中画开着时 15fps；没开时降频，只维持 App 内那个小预览（省电，不空转）
@@ -267,8 +267,8 @@ final class PipClockRenderer: NSObject, ObservableObject {
                                   bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
                                       | CGBitmapInfo.byteOrder32Little.rawValue) else { return }
 
-        // 背景：深色渐变
-        ctx.setFillColor(UIColor(red: 0.05, green: 0.06, blue: 0.08, alpha: 1).cgColor)
+        // 背景：纯黑（方案 C 的画中画卡片不透明）
+        ctx.setFillColor(UIColor.black.cgColor)
         ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
 
         if Self.flipVertically {
@@ -282,45 +282,67 @@ final class PipClockRenderer: NSObject, ObservableObject {
         enqueue(pixelBuffer)
     }
 
-    private func draw(in rect: CGRect) {
+    /// 方案 C 的画中画卡片：状态点 + 源名（源色）一行，时间一行（毫秒用源色），两行都居中。
+    /// 画布 660×240 相当于 264×96 的卡片放大 2.5 倍。
+    @MainActor private func draw(in rect: CGRect) {
         let clock = clockProvider()
-        let accent = UIColor(clock.accentColor)
-
-        // 只画「服务器名 + 时间」，别的一律不要
-        let statusUIColor: UIColor
-        switch clock.statusColor {
-        case .green: statusUIColor = .systemGreen
-        case .yellow: statusUIColor = .systemYellow
-        default: statusUIColor = .systemRed
-        }
-        statusUIColor.setFill()
-        UIBezierPath(ovalIn: CGRect(x: 22, y: 24, width: 13, height: 13)).fill()
-
-        let nameAttr: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: 24, weight: .semibold),
-            .foregroundColor: accent
-        ]
-        (clock.label + "服务器时间" as NSString).draw(at: CGPoint(x: 46, y: 19), withAttributes: nameAttr)
-
-        // 大字时间（没校上时用占位符，不拿墙钟冒充）
-        // 自适应：先按 92pt 排，若超出画布可用宽度就等比缩小，保证毫秒三位永远完整
+        let defaults = UserDefaults.standard
+        let scale = CGFloat(defaults.object(forKey: "floatScale") as? Int ?? 100) / 100
+        let showMs = defaults.object(forKey: "floatMs") as? Bool ?? true
+        let src = UIColor(Palette.src(clock.id))
         let t = clock.utcMsOrNil()
-        let timeText = (t.map { Fmt.hms($0) } ?? "--:--:--.---") as NSString
+
+        // 源名一行
+        let name = (clock.label + "服务器时间") as NSString
+        let nameFont = UIFont.systemFont(ofSize: 32.5 * scale, weight: .semibold)
+        let nameSize = name.size(withAttributes: [.font: nameFont])
+        let dot = 20 * scale
+        let gap = 17.5 * scale
+        let rowX = (rect.width - (dot + gap + nameSize.width)) / 2
+
+        // 时间：没校上时用占位符，不拿墙钟冒充
+        let base: String
+        let frac: String
+        if let t = t {
+            let s = Fmt.hms(t)
+            base = String(s.prefix(8))
+            frac = String(s.suffix(4))
+        } else {
+            base = "--:--:--"
+            frac = ".---"
+        }
+        let full = showMs ? base + frac : base
         let maxWidth = rect.width - 40
-        var fontSize: CGFloat = 92
-        var timeAttr: [NSAttributedString.Key: Any] = [
-            .font: UIFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .bold),
-            .foregroundColor: t == nil ? UIColor.systemYellow : UIColor.white
-        ]
-        var timeSize = timeText.size(withAttributes: timeAttr)
+        var fontSize: CGFloat = 80 * scale
+        var timeFont = UIFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .bold)
+        var timeSize = (full as NSString).size(withAttributes: [.font: timeFont])
+        // 自适应：超出画布可用宽度就等比缩小，保证毫秒三位永远完整
         if timeSize.width > maxWidth && timeSize.width > 0 {
             fontSize = max(40, fontSize * maxWidth / timeSize.width)
-            timeAttr[.font] = UIFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .bold)
-            timeSize = timeText.size(withAttributes: timeAttr)
+            timeFont = UIFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .bold)
+            timeSize = (full as NSString).size(withAttributes: [.font: timeFont])
         }
-        timeText.draw(at: CGPoint(x: (rect.maxX - timeSize.width) / 2,
-                                  y: (rect.maxY - timeSize.height) / 2 + 16),
-                      withAttributes: timeAttr)
+
+        // 两行整体垂直居中
+        let gapY = 5 * scale
+        let top = (rect.height - (nameSize.height + gapY + timeSize.height)) / 2
+        let timeY = top + nameSize.height + gapY
+        let timeX = (rect.width - timeSize.width) / 2
+
+        UIColor(clock.statusColor).setFill()
+        UIBezierPath(ovalIn: CGRect(x: rowX, y: top + (nameSize.height - dot) / 2,
+                                    width: dot, height: dot)).fill()
+        name.draw(at: CGPoint(x: rowX + dot + gap, y: top),
+                  withAttributes: [.font: nameFont, .foregroundColor: src])
+
+        let mainColor = t == nil ? UIColor(Palette.warn) : UIColor.white
+        let baseSize = (base as NSString).size(withAttributes: [.font: timeFont])
+        (base as NSString).draw(at: CGPoint(x: timeX, y: timeY),
+                                withAttributes: [.font: timeFont, .foregroundColor: mainColor])
+        if showMs {
+            (frac as NSString).draw(at: CGPoint(x: timeX + baseSize.width, y: timeY),
+                                    withAttributes: [.font: timeFont, .foregroundColor: t == nil ? UIColor(Palette.warn) : src])
+        }
     }
 
     private func makePixelBuffer() -> CVPixelBuffer? {

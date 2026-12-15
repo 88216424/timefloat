@@ -22,10 +22,4 @@ object Fmt {
         val f = ms % 1000L
         return String.format(Locale.US, "%02d:%02d:%02d.%03d", h, mi, s, f)
     }
-
-    /** 只要到秒（关掉毫秒显示时用） */
-    fun hms8(utcMs: Long): String = hms(utcMs).substring(0, 8)
-
-    /** 偏差显示，带正负号 */
-    fun delta(ms: Long): String = if (ms >= 0) String.format(Locale.US, "+%d", ms) else ms.toString()
 }

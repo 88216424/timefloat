@@ -10,8 +10,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
-import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -26,9 +24,8 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
 import com.yesha.timefloat.net.Net
-import com.yesha.timefloat.time.ServerClock
 import com.yesha.timefloat.time.TimeHub
-import com.yesha.timefloat.util.Fmt
+import com.yesha.timefloat.ui.FloatCard
 import kotlin.math.abs
 
 /**
@@ -41,8 +38,7 @@ import kotlin.math.abs
  *  · 该源没有成功校时过 → 大字位显示 --:--:--.---（而不是拿本机墙钟冒充，
  *    本机墙钟实测可能快 600 多毫秒，拿来抢购就是害人）；
  *  · 每轮校时都做连续性校验，单次坏样本不会把钟面带偏（见 ServerClock.apply）；
- *  · 界面上常驻显示 ±不确定度 和 "距今多久"，并用状态点颜色区分可信度；
- *  · 三源互差超过阈值会在小字行里直接报警。
+ *  · 状态点用颜色区分可信度：绿 = 新鲜，黄 = 偏旧 / 上轮失败，红 = 从未校上。
  */
 class FloatService : Service() {
 
@@ -53,11 +49,7 @@ class FloatService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var acquired = false
 
-    private var statusDot: View? = null
-    private var tvSourceName: TextView? = null
-    private var tvBigTime: TextView? = null
-
-    private var dotDrawable: GradientDrawable? = null
+    private var card: FloatCard? = null
 
     private var downRawX = 0f
     private var downRawY = 0f
@@ -66,7 +58,7 @@ class FloatService : Service() {
     private var moved = false
 
     private var rev = -1
-    private var alphaPct = 94
+    private var alphaPct = 90
     private var textScale = 100
     private var locked = false
     private var showMs = true
@@ -79,12 +71,6 @@ class FloatService : Service() {
             handler.postDelayed(this, if (showMs) Config.UI_TICK_MS else Config.UI_TICK_MS_SLOW)
         }
     }
-
-    /** 渲染缓存：值没变就不碰控件，避免每帧都触发 measure/layout */
-    private var lastSourceText: String? = null
-    private var lastTimeText: String? = null
-    private var lastTimeColor = Int.MIN_VALUE
-    private var lastDotColor = Int.MIN_VALUE
 
     override fun onCreate() {
         super.onCreate()
@@ -140,21 +126,7 @@ class FloatService : Service() {
         }
         val view = LayoutInflater.from(this).inflate(R.layout.float_clock, null)
         root = view
-
-        statusDot = view.findViewById(R.id.statusDot)
-        tvSourceName = view.findViewById(R.id.tvSourceName)
-        tvBigTime = view.findViewById(R.id.tvBigTime)
-
-        dotDrawable = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(COLOR_WARN)
-        }
-        statusDot?.background = dotDrawable
-        // 视图是新的，渲染缓存作废
-        lastSourceText = null
-        lastTimeText = null
-        lastTimeColor = Int.MIN_VALUE
-        lastDotColor = Int.MIN_VALUE
+        card = FloatCard(view.findViewById(R.id.card))
 
         view.findViewById<TextView>(R.id.btnSync).setOnClickListener {
             TimeHub.instance.forceRefresh()
@@ -188,6 +160,7 @@ class FloatService : Service() {
             wm.addView(view, lp)
         } catch (_: Throwable) {
             root = null
+            card = null
             stopSelf()
             return
         }
@@ -201,6 +174,7 @@ class FloatService : Service() {
         } catch (_: Throwable) {
         }
         root = null
+        card = null
         params = null
     }
 
@@ -264,7 +238,7 @@ class FloatService : Service() {
         val cur = prefs.getInt(Config.K_REV, 0)
         if (!force && cur == rev) return
         rev = cur
-        alphaPct = prefs.getInt(Config.K_ALPHA, 94)
+        alphaPct = prefs.getInt(Config.K_ALPHA, 90)
         textScale = prefs.getInt(Config.K_TEXT_SCALE, 100)
         locked = prefs.getBoolean(Config.K_LOCK, false)
         showMs = prefs.getBoolean(Config.K_SHOW_MS, true)
@@ -274,33 +248,11 @@ class FloatService : Service() {
         params?.alpha = (alphaPct.coerceIn(20, 100) / 100f)
         root?.let { params?.let { lp -> wm.updateViewLayout(it, lp) } }
 
-        val s = textScale.coerceIn(60, 200) / 100f
-        // 用 dp 而不是 sp：sp 会跟着系统字体大小一起放大，
+        // 字号用 dp 而不是 sp：sp 会跟着系统字体大小一起放大，
         // 用户把系统字体调大之后 12 位毫秒时间会撑出屏幕被裁掉，"毫秒就看不见了"
-        tvSourceName?.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 13f * s)
-        applyBigTimeSize()
+        card?.setLook(textScale.coerceIn(60, 200) / 100f, srcId, showMs, resources.displayMetrics.widthPixels)
+        card?.setName(com.yesha.timefloat.time.ServerClock.fullName(srcId))
     }
-
-    /**
-     * 大字时间自适应：
-     *  1) 基准字号按 dp 算，不吃系统字体缩放；
-     *  2) 若按基准字号排下来会超出屏幕可用宽度，就等比缩小到刚好放下 ——
-     *     保证"18:11:58.312"这 12 个字符永远完整显示，毫秒位不会被裁掉。
-     */
-    private fun applyBigTimeSize() {
-        val tv = tvBigTime ?: return
-        val dm = resources.displayMetrics
-        val scale = textScale.coerceIn(60, 200) / 100f
-        val basePx = BIG_TIME_BASE_DP * scale * dm.density
-
-        tv.paint.textSize = basePx
-        val worstWidth = tv.paint.measureText(WORST_TIME_TEXT)
-        val avail = dm.widthPixels * 0.94f - dpF(52f)     // 卡片左右 padding + 余量
-        val finalPx = if (worstWidth > avail && worstWidth > 0f) basePx * avail / worstWidth else basePx
-        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, finalPx)
-    }
-
-    private fun dpF(v: Float): Float = v * resources.displayMetrics.density
 
     // ------------------------------------------------------------------ 渲染
 
@@ -309,38 +261,9 @@ class FloatService : Service() {
         val hub = TimeHub.instance
         applyPrefs()
         val clock = hub.selected()
-
-        // 下面每一处都做了"值没变就不碰控件"的判断：
-        // TextView.setText/setTextColor 都会触发 requestLayout，30fps 下白白跑一遍测量布局是要命的
-        val name = ServerClock.fullName(clock.id)
-        if (lastSourceText != name) {
-            tvSourceName?.text = name
-            lastSourceText = name
-        }
-
-        val t = clock.utcMsOrNull()
-        val text = when {
-            t == null -> PLACEHOLDER_TIME
-            showMs -> Fmt.hms(t)
-            // 补足到 12 个字符宽度，避免关掉毫秒后卡片宽度跳动
-            else -> Fmt.hms8(t) + "    "
-        }
-        if (lastTimeText != text) {
-            tvBigTime?.text = text
-            lastTimeText = text
-        }
-
-        val color = if (t == null) COLOR_WARN else Color.WHITE
-        if (lastTimeColor != color) {
-            tvBigTime?.setTextColor(color)
-            lastTimeColor = color
-        }
-
-        val dot = clock.statusColor()
-        if (lastDotColor != dot) {
-            dotDrawable?.setColor(dot)
-            lastDotColor = dot
-        }
+        val c = card ?: return
+        c.setTime(clock.utcMsOrNull(), showMs)
+        c.setDot(FloatCard.dotColor(clock))
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -354,7 +277,7 @@ class FloatService : Service() {
 
     private fun vibrate(ms: Long) {
         try {
-            val v = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            val v = getSystemService(Vibrator::class.java) ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
             } else {
@@ -416,18 +339,6 @@ class FloatService : Service() {
 
     companion object {
         const val ACTION_SYNC = "com.yesha.timefloat.SYNC"
-
-        /** 大字时间基准字号（dp，不吃系统字体缩放） */
-        private const val BIG_TIME_BASE_DP = 44f
-
-        /** 用来量最坏宽度：12 位毫秒时间 */
-        private const val WORST_TIME_TEXT = "00:00:00.000"
-
-        /** 没校上时的占位符（同样 12 个字符宽） */
-        private const val PLACEHOLDER_TIME = "--:--:--.---"
-
-        /** 警示黄 */
-        private val COLOR_WARN = 0xFFFFC107.toInt()
 
         @Volatile
         private var alive = false

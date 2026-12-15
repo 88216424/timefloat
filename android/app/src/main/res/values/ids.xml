@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 读屏软件里"选择时间源"用的三个动作 id（自定义无障碍动作的 id 不能和系统的撞） -->
+<resources>
+    <item name="a11y_pick_bj" type="id" />
+    <item name="a11y_pick_taobao" type="id" />
+    <item name="a11y_pick_jd" type="id" />
+</resources>

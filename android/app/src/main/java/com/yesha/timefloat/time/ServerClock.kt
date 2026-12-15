@@ -1,6 +1,5 @@
 package com.yesha.timefloat.time
 
-import android.graphics.Color
 import com.yesha.timefloat.Config
 import com.yesha.timefloat.util.Mono
 
@@ -29,7 +28,6 @@ class ServerClock(val source: TimeSource) {
 
     val id: String get() = source.id
     val label: String get() = source.label
-    val accentColor: Int get() = colorOf(id)
 
     @Volatile var state: State = State.IDLE
         private set
@@ -151,48 +149,7 @@ class ServerClock(val source: TimeSource) {
         state = if (synced) State.OK else State.FAIL
     }
 
-    /** 状态点颜色：绿=新鲜，黄=偏旧/正在同步/上轮同步失败，红=从未成功 */
-    fun statusColor(): Int = when {
-        !synced -> if (state == State.SYNCING) Color.parseColor("#FFFFC107") else Color.parseColor("#FFFF453A")
-        isStale() -> Color.parseColor("#FFFFC107")
-        error.isNotBlank() -> Color.parseColor("#FFFFC107")
-        else -> Color.parseColor("#FF34C759")
-    }
-
-    /**
-     * 主界面每路只显示这一行：**往返时间 + 多长时间前校准**。
-     * （接口名、样本数、±不确定度这些技术细节不再往界面上堆，用户看不懂也没用）
-     */
-    fun briefLine(): String = when {
-        !synced && state == State.SYNCING -> "正在校准…"
-        !synced && state == State.FAIL -> "校准失败"
-        !synced -> "等待校准"
-        else -> "往返 ${bestRttMs}ms · ${secText(ageMs())}前校准"
-    }
-
-    /** 供界面判断这一路该用颜色（绿/黄/红），不需要额外文字 */
-    fun healthLevel(): Int = when {
-        !synced -> 2
-        isStale() || error.isNotBlank() -> 1
-        else -> 0
-    }
-
-    private fun secText(ms: Long): String = when {
-        ms == Long.MAX_VALUE -> "从未"
-        ms < 1000 -> "0s"
-        ms < 60_000 -> "${ms / 1000}s"
-        ms < 3_600_000 -> "${ms / 60_000}m${(ms % 60_000) / 1000}s"
-        else -> "${ms / 3_600_000}h"
-    }
-
     companion object {
-        fun colorOf(id: String): Int = when (id) {
-            "bj" -> Color.parseColor("#34C759")
-            "taobao" -> Color.parseColor("#FF6A00")
-            "jd" -> Color.parseColor("#E1251B")
-            else -> Color.WHITE
-        }
-
         fun displayName(id: String): String = when (id) {
             "bj" -> "北京"
             "taobao" -> "淘宝"

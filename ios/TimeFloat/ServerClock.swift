@@ -17,7 +17,6 @@ final class ServerClock {
     let source: TimeSource
     private(set) var state: State = .idle
     private(set) var errorText = ""
-    private(set) var bestRttMs: Int64 = -1
     private(set) var strategy = ""
     private(set) var preciseMs = false
     private(set) var synced = false
@@ -36,15 +35,6 @@ final class ServerClock {
 
     var id: String { source.id }
     var label: String { source.label }
-
-    var accentColor: Color {
-        switch id {
-        case "bj": return Color(red: 0.20, green: 0.78, blue: 0.35)
-        case "taobao": return Color(red: 1.00, green: 0.42, blue: 0.00)
-        case "jd": return Color(red: 0.88, green: 0.15, blue: 0.11)
-        default: return .white
-        }
-    }
 
     init(_ source: TimeSource) { self.source = source }
 
@@ -118,7 +108,6 @@ final class ServerClock {
         }
         offsetMs = s.offsetMs
         anchorMonoMs = mono
-        bestRttMs = s.bestRttMs
         strategy = s.strategy
         preciseMs = s.preciseMs
         lastOkMonoMs = mono
@@ -129,43 +118,14 @@ final class ServerClock {
         return .applied
     }
 
+    /// 状态点：绿 = 新鲜，黄 = 偏旧 / 正在校时 / 上轮失败，红 = 从未校上
     var statusColor: Color {
         if !synced {
-            return state == .syncing ? Palette.warn : .red
+            return state == .syncing ? Palette.warn : Palette.danger
         }
         if isStale { return Palette.warn }
         if !errorText.isEmpty { return Palette.warn }
         return Palette.ok
     }
 
-    /// 主界面每路只显示这一行：**往返时间 + 多长时间前校准**
-    /// （接口名、样本数、±不确定度这些技术细节不再往界面上堆）
-    var briefLine: String {
-        guard synced else {
-            switch state {
-            case .syncing: return "正在校准…"
-            case .fail: return "校准失败"
-            default: return "等待校准"
-            }
-        }
-        return "往返 \(bestRttMs)ms · \(secText(ageMs()))前校准"
-    }
-
-    private func secText(_ ms: Int64) -> String {
-        if ms == Int64.max { return "从未" }
-        if ms < 1000 { return "0s" }
-        if ms < 60_000 { return "\(ms / 1000)s" }
-        if ms < 3_600_000 { return "\(ms / 60_000)m\((ms % 60_000) / 1000)s" }
-        return "\(ms / 3_600_000)h"
-    }
-}
-
-/// Equatable 是给 ClockHub.tick() 做"值没变就不发布"用的（省掉每帧无意义的整树重绘）
-struct ClockLine: Identifiable, Equatable {
-    let id: String
-    let name: String
-    let time: String
-    let deltaText: String
-    let color: Color
-    let failed: Bool
 }

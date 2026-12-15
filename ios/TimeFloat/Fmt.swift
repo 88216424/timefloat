@@ -30,6 +30,4 @@ enum Fmt {
         return String(format: "%02lld:%02lld:%02lld.%03lld", h, mi, s, f)
     }
 
-    /// 偏差显示，带正负号
-    static func delta(_ ms: Int64) -> String { (ms >= 0 ? "+" : "") + String(ms) }
 }

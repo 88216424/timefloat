@@ -12,30 +12,24 @@ import UIKit
 final class ClockHub: ObservableObject {
     static let shared = ClockHub()
 
-    @Published var lines: [ClockLine] = []
-    @Published var localSkewText = "本机墙钟：正在校时…"
-    @Published var localSkewTint: Color = .yellow
-    @Published var crossText = "三源互差：等待校时"
-    @Published var crossTint: Color = .gray
-    @Published var detailText = ""
+    /// 主界面要显示的全部内容：一次算好、整体发布，每帧最多触发一次视图刷新
+    @Published private(set) var state = ScreenState()
     @Published var selectedId: String = UserDefaults.standard.string(forKey: "floatSrc") ?? "taobao"
 
     let clocks: [ServerClock] = [ServerClock(BeijingSource()),
                                  ServerClock(TaobaoSource()),
                                  ServerClock(JdSource())]
 
-    var beijing: ServerClock { clocks[0] }
     var taobao: ServerClock { clocks[1] }
-    var jd: ServerClock { clocks[2] }
 
     var selected: ServerClock { clocks.first { $0.id == selectedId } ?? taobao }
-
-    func clock(_ id: String) -> ServerClock? { clocks.first { $0.id == id } }
 
     private var timer: Timer?
     private var watchdog: Task<Void, Never>?
     /// 正在校时中的源（防止看门狗和主循环同时给同一个源发请求）
     private var inFlight: Set<String> = []
+    /// 用户点"校时"后还没收工的路数
+    private var refreshPending = 0
     private(set) var running = false
 
     private init() {}
@@ -67,6 +61,9 @@ final class ClockHub: ObservableObject {
         // ★ 走 syncLoopOnce 而不是自己 new Task：它会登记 inFlight，
         //   否则手动刷新和看门狗自愈可能同时对同一个源发两轮请求，
         //   两个结果乱序写回同一个时钟。
+        // 立刻给界面反馈；"进行中"由 tick() 按 refreshPending 刷新，三路都收工才算完。
+        refreshPending = clocks.count
+        if !state.syncing { state.syncing = true }
         for c in clocks {
             Task { [weak self] in await self?.syncLoopOnce(c) }
         }
@@ -108,7 +105,10 @@ final class ClockHub: ObservableObject {
     private func syncLoopOnce(_ clock: ServerClock) async -> Bool {
         guard !inFlight.contains(clock.id) else { return false }
         inFlight.insert(clock.id)
-        defer { inFlight.remove(clock.id) }
+        defer {
+            inFlight.remove(clock.id)
+            refreshPending = max(0, refreshPending - 1)
+        }
         clock.markSyncing()
         var held = false
         do {
@@ -146,66 +146,102 @@ final class ClockHub: ObservableObject {
         // 这样既省掉后台 20fps 的字符串格式化，又不会让浮窗数据变旧。
         if UIApplication.shared.applicationState == .background { return }
 
-        // 注意变量名：不能叫 bj/tb/jd，否则会把同名的时钟属性遮住（Swift 会报类型不匹配）
-        let bjMs = beijing.utcMsOrNil()
-        let tbMs = taobao.utcMsOrNil()
-        let jdMs = jd.utcMsOrNil()
+        // ★ 先算成局部值，**只有真的变了才赋值给 @Published**。
+        //   这个函数每帧都在跑（20fps），@Published 每次赋值都会让 SwiftUI
+        //   重建整棵视图树 —— 不守卫的话界面 24 小时都在空转重绘（耗电 + 掉帧）。
+        var next = ScreenState()
+        let showMs = UserDefaults.standard.object(forKey: "floatMs") as? Bool ?? true
 
-        func line(_ c: ServerClock, _ t: Int64?, _ base: Int64?) -> ClockLine {
-            let time = t.map { Fmt.hms($0) } ?? "--:--:--.---"
-            var delta = "基准"
-            if c.id != "bj" {
-                if let t = t, let base = base { delta = Fmt.delta(t - base) + "ms" } else { delta = "--" }
-            }
-            return ClockLine(id: c.id, name: c.label, time: time,
-                             deltaText: delta, color: c.accentColor, failed: !c.synced && c.state == .fail)
+        // 三枚胶囊上只看 秒.毫秒
+        next.pills = clocks.map { c in
+            ScreenState.Pill(id: c.id, name: c.label, sec: secText(c, showMs: showMs), color: Palette.src(c.id))
         }
 
-        // ★ 先算成局部值，**只有真的变了才赋值给 @Published**。
-        //   这个函数每帧都在跑（默认 20~30fps），@Published 每次赋值都会让 SwiftUI
-        //   重建整棵视图树 —— 不守卫的话界面 24 小时都在空转重绘（耗电 + 掉帧）。
-        let newLines = [line(beijing, bjMs, bjMs), line(taobao, tbMs, bjMs), line(jd, jdMs, bjMs)]
+        // 主时钟：时:分 小字，秒.毫秒 大字
+        let sel = selected
+        if let t = sel.utcMsOrNil() {
+            let text = Fmt.hms(t)
+            next.hm = String(text.prefix(5))
+            next.sec = String(text.dropFirst(6).prefix(2))
+            next.ms = String(text.suffix(4))
+            next.down = false
+        }
+        next.name = sel.label + "服务器时间"
+        next.srcColor = Palette.src(sel.id)
+        next.dot = sel.statusColor
+        next.syncing = refreshPending > 0
 
         // ★ 本机墙钟 vs「当前选中的那一路服务器」——不是写死北京时间
-        let sel = selected
-        let newSkewText: String
-        let newSkewTint: Color
         if sel.utcMsOrNil() == nil {
-            newSkewText = "本机墙钟：\(sel.label)服务器还没校上，暂时比不出来"
-            newSkewTint = .yellow
+            next.skewText = "本机墙钟：\(sel.label)服务器还没校上，暂时比不出来"
+            next.skewTone = .warn
         } else {
             let fast = sel.localWallFastMs()
-            newSkewText = fast >= 0
+            next.skewText = fast >= 0
                 ? "本机墙钟比\(sel.label)服务器快 \(fast)ms"
                 : "本机墙钟比\(sel.label)服务器慢 \(-fast)ms"
-            newSkewTint = abs(fast) <= 50 ? .green : (abs(fast) <= 200 ? .yellow : .red)
+            if abs(fast) <= 50 {
+                next.skewTone = .ok
+            } else if abs(fast) <= 200 {
+                next.skewTone = .warn
+            } else {
+                next.skewTone = .danger
+            }
         }
 
         let cross = crossCheck()
-        let newCrossText: String
-        let newCrossTint: Color
         switch cross.level {
         case 0:
-            newCrossText = "\(cross.text) · 一致（可信）"
-            newCrossTint = .green
+            next.crossText = "\(cross.text) · 一致（可信）"
+            next.crossTone = .ok
         case 1:
-            newCrossText = "\(cross.text) · 略有差异"
-            newCrossTint = .yellow
+            next.crossText = "\(cross.text) · 略有差异"
+            next.crossTone = .warn
         case 2...:
-            newCrossText = "\(cross.text) · 差异偏大，注意核对"
-            newCrossTint = .red
+            next.crossText = "\(cross.text) · 差异偏大，注意核对"
+            next.crossTone = .danger
         default:
-            newCrossText = cross.text          // 可用源不足，别硬拼"略有差异"
-            newCrossTint = .gray
+            next.crossText = cross.text          // 可用源不足，别硬拼"略有差异"
+            next.crossTone = .muted
         }
 
-        let newDetail = clocks.map { "\($0.label)  \($0.briefLine)" }.joined(separator: "\n")
-
-        if newLines != lines { lines = newLines }
-        if newSkewText != localSkewText { localSkewText = newSkewText }
-        if newSkewTint != localSkewTint { localSkewTint = newSkewTint }
-        if newCrossText != crossText { crossText = newCrossText }
-        if newCrossTint != crossTint { crossTint = newCrossTint }
-        if newDetail != detailText { detailText = newDetail }
+        if next != state { state = next }
     }
+
+    private func secText(_ c: ServerClock, showMs: Bool) -> String {
+        guard let t = c.utcMsOrNil() else { return "--.---" }
+        let text = Fmt.hms(t)
+        let sec = text.dropFirst(5).prefix(2)
+        return showMs ? String(sec + text.suffix(4)) : String(sec)
+    }
+}
+
+/// 主界面要显示的全部内容。Equatable 是给 ClockHub.tick() 做"值没变就不发布"用的
+/// （省掉每帧无意义的整树重绘）。
+struct ScreenState: Equatable {
+    /// 选源胶囊上的一枚
+    struct Pill: Equatable, Identifiable {
+        let id: String
+        let name: String
+        let sec: String
+        let color: Color
+    }
+
+    var pills: [Pill] = []
+    /// 选中源的完整名字
+    var name = ""
+    var srcColor: Color = Palette.srcTb
+    /// 状态点：绿 = 新鲜，黄 = 偏旧 / 正在校时 / 上轮失败，红 = 从未校上
+    var dot: Color = Palette.warn
+    var hm = "--:--"
+    var sec = "--"
+    var ms = ".---"
+    /// 选中的那一路还没校上：只给占位符
+    var down = true
+    var crossText = "可用源不足，等待校时"
+    var crossTone: Tone = .muted
+    var skewText = "本机墙钟：正在校时…"
+    var skewTone: Tone = .warn
+    /// 用户发起的校时是否还在进行
+    var syncing = false
 }

@@ -98,8 +98,6 @@ object Config {
     const val UI_TICK_MS = 33L
     /** 不显示毫秒时没必要 30fps，降到 4fps 省电 */
     const val UI_TICK_MS_SLOW = 250L
-    /** 主界面里"互差/采样细节"这类慢信息每 500ms 刷一次就够了 */
-    const val UI_SLOW_EVERY_TICKS = 15
 
     // ---------- 网络 ----------
     const val HTTP_TIMEOUT_MS = 5_000

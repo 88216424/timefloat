@@ -1,12 +1,21 @@
 package com.yesha.timefloat
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
-import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
@@ -14,74 +23,90 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.text.SpannableStringBuilder
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
+import android.view.LayoutInflater
 import android.view.View
-import android.widget.SeekBar
-import android.widget.Switch
+import android.view.ViewGroup
+import android.view.WindowInsets
 import android.widget.TextView
-import android.widget.Toast
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import com.yesha.timefloat.net.Net
 import com.yesha.timefloat.time.ServerClock
 import com.yesha.timefloat.time.TimeHub
+import com.yesha.timefloat.ui.AuraView
+import com.yesha.timefloat.ui.ClockView
+import com.yesha.timefloat.ui.FloatCard
+import com.yesha.timefloat.ui.Glass
+import com.yesha.timefloat.ui.GlassToast
+import com.yesha.timefloat.ui.InkSwitchView
+import com.yesha.timefloat.ui.MainButtonView
+import com.yesha.timefloat.ui.NotchSliderView
+import com.yesha.timefloat.ui.Palette
+import com.yesha.timefloat.ui.PullLayout
+import com.yesha.timefloat.ui.SourcePillsView
+import com.yesha.timefloat.ui.SyncMiniView
+import com.yesha.timefloat.ui.TrustCardView
 import com.yesha.timefloat.util.Fmt
+import com.yesha.timefloat.util.Mono
 import kotlin.math.abs
 
 /**
- * 主界面：看三路时间、**在启动悬浮窗之前**选好悬浮窗要显示哪一路，然后启动悬浮窗。
- * 悬浮窗起来之后不再提供切换入口，避免抢购时手滑点错源。
+ * 主界面（方案 C「一屏」）：看三路时间、**在启动悬浮窗之前**选好悬浮窗要显示哪一路，然后启动悬浮窗。
+ * 悬浮窗起来之后不再提供切换入口，避免抢购时手滑点错源；外观收进底部抽屉。
  */
 class MainActivity : Activity() {
 
     private lateinit var prefs: SharedPreferences
     private val handler = Handler(Looper.getMainLooper())
 
-    private lateinit var tvSkew: TextView
-    private lateinit var tvCross: TextView
-    private lateinit var tvDetail: TextView
-    private lateinit var tvFloatSrc: TextView
-    private lateinit var tvOverlayState: TextView
+    private lateinit var root: PullLayout
+    private lateinit var aura: AuraView
+    private lateinit var syncMini: SyncMiniView
+    private lateinit var clock: ClockView
+    private lateinit var pills: SourcePillsView
+    private lateinit var trust: TrustCardView
+    private lateinit var mainBtn: MainButtonView
+    private lateinit var toast: GlassToast
+    private lateinit var lookSum: TextView
+    private lateinit var sheetDone: TextView
+    private lateinit var scaleOut: TextView
+    private lateinit var alphaOut: TextView
+    private lateinit var notchScale: NotchSliderView
+    private lateinit var notchAlpha: NotchSliderView
+    private lateinit var swMs: InkSwitchView
+    private lateinit var swLock: InkSwitchView
+    private lateinit var rowMs: View
+    private lateinit var rowLock: View
+    private lateinit var preview: FloatCard
 
-    private lateinit var rowBj: View
-    private lateinit var rowTaobao: View
-    private lateinit var rowJd: View
-    private lateinit var tvTimeBj: TextView
-    private lateinit var tvTimeTaobao: TextView
-    private lateinit var tvTimeJd: TextView
-    private lateinit var tvDeltaBj: TextView
-    private lateinit var tvDeltaTaobao: TextView
-    private lateinit var tvDeltaJd: TextView
-
-    private lateinit var tvAlpha: TextView
-    private lateinit var tvScale: TextView
-    private lateinit var sbAlpha: SeekBar
-    private lateinit var sbScale: SeekBar
-    private lateinit var swMs: Switch
-    private lateinit var swLock: Switch
-
-    private val dotDrawables = HashMap<String, GradientDrawable>()
     private var attached = false
+    private var running = false
+    private var ignoreRunUntil = 0L
 
-    // ---- 渲染缓存：值没变就不碰控件（TextView 每次 setText/setTextColor 都会触发 measure/layout）----
-    private var tickCount = 0
-    private var lastSkewText: String? = null
-    private var lastSkewColor = Int.MIN_VALUE
-    private var lastFloatSrcText: String? = null
-    private var lastFloatSrcColor = Int.MIN_VALUE
-    private var lastHighlightId: String? = null
-    private val lastDotColorById = HashMap<String, Int>()
-    private val lastDeltaColorById = HashMap<String, Int>()
-    private val lastTimeAlphaById = HashMap<String, Float>()
-    private val lastTimeTextById = HashMap<String, String>()
+    private var syncing = false
+    private var syncSource = ""
+    private var syncStartedAt = 0L
+
+    private var alphaPct = 90
+    private var scalePct = 100
+    private var showMs = true
+    private var locked = false
+
+    private var lastSlowAt = 0L
+
+    /** API 33+ 抽屉开着时接管的返回回调；用 Any 存，免得旧系统加载类时找不到它 */
+    private var backCallback: Any? = null
 
     private val ticker = object : Runnable {
         override fun run() {
-            tickCount++
             renderFast()
-            // 互差 / 采样细节这类慢信息，每 500ms 刷一次足够，别跟着 30fps 一起刷
-            if (tickCount % Config.UI_SLOW_EVERY_TICKS == 0) renderSlow()
-            handler.postDelayed(this, Config.UI_TICK_MS)
+            val now = Mono.ms()
+            if (now - lastSlowAt >= 500L) {
+                lastSlowAt = now
+                renderSlow()
+            }
+            // 不显示毫秒时没必要 30fps，降到 4fps 省电
+            handler.postDelayed(this, if (showMs) Config.UI_TICK_MS else Config.UI_TICK_MS_SLOW)
         }
     }
 
@@ -91,73 +116,96 @@ class MainActivity : Activity() {
         prefs = getSharedPreferences(Config.PREFS, Context.MODE_PRIVATE)
         Net.init(this)
 
-        tvSkew = findViewById(R.id.tvLocalSkewMain)
-        tvCross = findViewById(R.id.tvCross)
-        tvDetail = findViewById(R.id.tvDetail)
-        tvFloatSrc = findViewById(R.id.tvFloatSrc)
-        tvOverlayState = findViewById(R.id.tvOverlayState)
+        root = findViewById(R.id.cRoot)
+        aura = findViewById(R.id.cAura)
+        syncMini = findViewById(R.id.cSync)
+        clock = findViewById(R.id.cClock)
+        pills = findViewById(R.id.cPills)
+        trust = findViewById(R.id.cTrust)
+        mainBtn = findViewById(R.id.cMain)
+        toast = findViewById(R.id.cToast)
+        lookSum = findViewById(R.id.cLookSum)
+        sheetDone = findViewById(R.id.cSheetDone)
+        scaleOut = findViewById(R.id.cScaleOut)
+        alphaOut = findViewById(R.id.cAlphaOut)
+        notchScale = findViewById(R.id.cNotchScale)
+        notchAlpha = findViewById(R.id.cNotchAlpha)
+        swMs = findViewById(R.id.cSwMs)
+        swLock = findViewById(R.id.cSwLock)
+        rowMs = findViewById(R.id.cRowMs)
+        rowLock = findViewById(R.id.cRowLock)
 
-        rowBj = findViewById(R.id.rowSelBj)
-        rowTaobao = findViewById(R.id.rowSelTaobao)
-        rowJd = findViewById(R.id.rowSelJd)
-        tvTimeBj = findViewById(R.id.tvTimeBj)
-        tvTimeTaobao = findViewById(R.id.tvTimeTaobao)
-        tvTimeJd = findViewById(R.id.tvTimeJd)
-        tvDeltaBj = findViewById(R.id.tvDeltaBj)
-        tvDeltaBj.text = "基准"   // 固定文案：onCreate 设一次就够，renderFast 每帧都跑
-        tvDeltaTaobao = findViewById(R.id.tvDeltaTaobao)
-        tvDeltaJd = findViewById(R.id.tvDeltaJd)
-
-        bindDot("bj", findViewById(R.id.dotBj))
-        bindDot("taobao", findViewById(R.id.dotTaobao))
-        bindDot("jd", findViewById(R.id.dotJd))
-
-        tvAlpha = findViewById(R.id.tvAlpha)
-        tvScale = findViewById(R.id.tvScale)
-        sbAlpha = findViewById(R.id.sbAlpha)
-        sbScale = findViewById(R.id.sbScale)
-        swMs = findViewById(R.id.swMs)
-        swLock = findViewById(R.id.swLock)
-        // 底部版本脚注：让"设备上装的到底是哪一版"一眼可见
-        // （以前版本号恒为 1.0，重复抱怨时根本没法判断有没有重装）
-        findViewById<TextView>(R.id.tvBuild).text = buildFooter()
-
-        loadPrefsIntoViews()
-
-        rowBj.setOnClickListener { pickSource("bj") }
-        rowTaobao.setOnClickListener { pickSource("taobao") }
-        rowJd.setOnClickListener { pickSource("jd") }
-
-        findViewById<TextView>(R.id.btnStart).setOnClickListener { startFloat() }
-        findViewById<TextView>(R.id.btnOverlay).setOnClickListener { requestOverlay() }
-        findViewById<TextView>(R.id.btnStop).setOnClickListener {
-            FloatService.stop(this)
-            toast("悬浮窗已停止")
+        val d = resources.displayMetrics.density
+        val look = findViewById<View>(R.id.cLook)
+        look.background = Glass.thin(look, 26f, .3f)
+        val sheet = findViewById<View>(R.id.cSheet)
+        sheet.background = Glass.sheet(sheet, 28f)
+        findViewById<View>(R.id.cGrab).background = GradientDrawable().apply {
+            cornerRadius = 3f * d
+            setColor(0x38FFFFFF)
         }
-        findViewById<TextView>(R.id.btnSyncNow).setOnClickListener {
-            TimeHub.instance.forceRefresh()
-            toast("正在重新校时…")
+        findViewById<View>(R.id.cDividerMs).setBackgroundColor(0x1AFFFFFF)
+        findViewById<View>(R.id.cDividerLock).setBackgroundColor(0x1AFFFFFF)
+
+        findViewById<TextView>(R.id.cBrand).setTextColor(Palette.T1)
+        lookSum.setTextColor(Palette.T3)
+        findViewById<TextView>(R.id.cHint).setTextColor(Palette.T3)
+        findViewById<TextView>(R.id.cSheetTitle).setTextColor(Palette.T1)
+        findViewById<TextView>(R.id.cScaleLabel).setTextColor(Palette.T2)
+        findViewById<TextView>(R.id.cAlphaLabel).setTextColor(Palette.T2)
+        scaleOut.setTextColor(Palette.T1)
+        alphaOut.setTextColor(Palette.T1)
+        for (id in intArrayOf(R.id.cRowMs, R.id.cRowLock)) {
+            val row = findViewById<ViewGroup>(id)
+            (row.getChildAt(0) as TextView).setTextColor(Palette.T2)
         }
 
-        val seek = object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                // ★ 拖动过程中**不能**每动一格就写一次 SharedPreferences 并递增 K_REV：
-                //   悬浮窗是靠 K_REV 变化热重载的，拖一次滑块会触发上百次重排。
-                //   改成拖完 250ms 落一次盘。
-                if (fromUser) scheduleSaveAppearance()
-            }
+        // 抽屉里的预览：和真正的悬浮窗同一个布局、同一段渲染代码
+        val holder = findViewById<ViewGroup>(R.id.cPreview)
+        holder.background = PreviewBackdrop(16f * d)
+        val previewRoot = LayoutInflater.from(this).inflate(R.layout.float_clock, holder, false)
+        holder.addView(previewRoot)
+        preview = FloatCard(previewRoot.findViewById(R.id.card))
 
-            override fun onStartTrackingTouch(sb: SeekBar?) {}
-
-            override fun onStopTrackingTouch(sb: SeekBar?) {
-                flushSaveAppearance()
-            }
+        pills.onSelect = { pickSource(IDS[it]) }
+        syncMini.onSync = { sync(SOURCE_BUTTON) }
+        root.onPullSync = { sync(SOURCE_PULL) }
+        root.onSheetChanged = { updateBackHandler() }
+        mainBtn.onStart = { startFloat() }
+        mainBtn.onStop = { stopFloat() }
+        mainBtn.onHint = { toast.show(getString(R.string.toast_slide_hint), GlassToast.Type.HINT) }
+        look.setOnClickListener { root.openSheet() }
+        sheetDone.setOnClickListener { root.closeSheet() }
+        notchScale.onChange = { v ->
+            scalePct = v
+            onLookChanged()
         }
-        sbAlpha.setOnSeekBarChangeListener(seek)
-        sbScale.setOnSeekBarChangeListener(seek)
-        swMs.setOnCheckedChangeListener { _, _ -> saveAppearance() }
-        swLock.setOnCheckedChangeListener { _, _ -> saveAppearance() }
+        notchAlpha.onChange = { v ->
+            alphaPct = v
+            onLookChanged()
+        }
+        rowMs.setOnClickListener { swMs.toggle() }
+        rowLock.setOnClickListener { swLock.toggle() }
+        swMs.onToggle = { on ->
+            showMs = on
+            onLookChanged()
+        }
+        swLock.onToggle = { on ->
+            locked = on
+            onLookChanged()
+        }
+
+        loadPrefs()
+        notchScale.setSteps(SCALE_STEPS, scalePct, false)
+        notchAlpha.setSteps(ALPHA_STEPS, alphaPct, false)
+        swMs.setOn(showMs, false)
+        swLock.setOn(locked, false)
+        applySource(animate = false)
+        applyRunState(animate = false)
+        applyInsets()
     }
+
+    // ------------------------------------------------------------------ 外观（改完即时生效，250ms 后落盘）
 
     private val saveHandler = Handler(Looper.getMainLooper())
     private var savePending = false
@@ -168,13 +216,13 @@ class MainActivity : Activity() {
         saveAppearance()
     }
 
-    private fun scheduleSaveAppearance() {
+    private fun onLookChanged() {
+        applyLook()
         savePending = true
         saveHandler.removeCallbacks(saveRunnable)
         saveHandler.postDelayed(saveRunnable, 250)
     }
 
-    /** 松手/退到后台时立刻落盘，避免最后一次调整丢掉 */
     private fun flushSaveAppearance() {
         saveHandler.removeCallbacks(saveRunnable)
         if (savePending) {
@@ -183,9 +231,54 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun saveAppearance() {
+        prefs.edit()
+            .putInt(Config.K_ALPHA, alphaPct)
+            .putInt(Config.K_TEXT_SCALE, scalePct)
+            .putBoolean(Config.K_SHOW_MS, showMs)
+            .putBoolean(Config.K_LOCK, locked)
+            .putInt(Config.K_REV, prefs.getInt(Config.K_REV, 0) + 1)
+            .apply()
+    }
+
+    private fun applyLook() {
+        val id = TimeHub.instance.selectedId
+        scaleOut.text = getString(R.string.pct, scalePct)
+        alphaOut.text = getString(R.string.pct, alphaPct)
+        lookSum.text = getString(
+            R.string.look_summary, alphaPct, scalePct,
+            getString(if (showMs) R.string.sum_ms_on else R.string.sum_ms_off),
+            getString(if (locked) R.string.sum_lock_on else R.string.sum_lock_off)
+        )
+        rowMs.contentDescription = getString(R.string.sec_ms) + "：" + (if (showMs) "开" else "关")
+        rowLock.contentDescription = getString(R.string.sec_lock) + "：" + (if (locked) "开" else "关")
+        preview.setName(ServerClock.fullName(id))
+        preview.setLook(scalePct / 100f, id, showMs, resources.displayMetrics.widthPixels)
+        preview.card.alpha = alphaPct / 100f
+    }
+
+    private fun loadPrefs() {
+        val rawAlpha = prefs.getInt(Config.K_ALPHA, 90)
+        val rawScale = prefs.getInt(Config.K_TEXT_SCALE, 100)
+        alphaPct = nearest(rawAlpha, ALPHA_STEPS)
+        scalePct = nearest(rawScale, SCALE_STEPS)
+        showMs = prefs.getBoolean(Config.K_SHOW_MS, true)
+        locked = prefs.getBoolean(Config.K_LOCK, false)
+        TimeHub.instance.selectedId = prefs.getString(Config.K_FLOAT_SRC, "taobao") ?: "taobao"
+        // 旧版本存的是连续值（比如 94 / 160），现在是五档：先把档位对齐写回去，
+        // 预览、摘要、悬浮窗三处看到的才是同一个数
+        if (rawAlpha != alphaPct || rawScale != scalePct) {
+            prefs.edit().putInt(Config.K_ALPHA, alphaPct).putInt(Config.K_TEXT_SCALE, scalePct).apply()
+        }
+    }
+
+    private fun nearest(v: Int, steps: IntArray): Int =
+        steps.indices.minByOrNull { abs(steps[it] - v) }?.let { steps[it] } ?: v
+
+    // ------------------------------------------------------------------ 生命周期
+
     override fun onResume() {
         super.onResume()
-        refreshOverlayState()
         if (!attached) {
             TimeHub.instance.acquire()
             attached = true
@@ -193,34 +286,18 @@ class MainActivity : Activity() {
         if (TimeHub.instance.clocks.any { it.utcMsOrNull() == null }) {
             TimeHub.instance.refreshAll()
         }
-        // 界面重建（比如转屏）后视图是新的，渲染缓存必须作废，否则会漏刷新
-        invalidateRenderCache()
+        val auth = FloatService.hasOverlayPermission(this)
+        val wasAuthMode = mainBtn.mode == MainButtonView.Mode.AUTH
+        running = FloatService.isRunning(this)
+        ignoreRunUntil = 0L
+        applyRunState(animate = true)
+        if (auth && wasAuthMode) {
+            toast.show(getString(R.string.toast_auth_ok), GlassToast.Type.OK)
+        }
         renderFast()
         renderSlow()
         handler.removeCallbacks(ticker)
         handler.post(ticker)
-    }
-
-    /** 底部版本脚注：版本名 + 安装时间。让"设备上装的是哪一版"一眼可见 */
-    private fun buildFooter(): String = try {
-        val pi = packageManager.getPackageInfo(packageName, 0)
-        val whenStr = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA)
-            .format(java.util.Date(pi.lastUpdateTime))
-        getString(R.string.build_footer, pi.versionName, whenStr)
-    } catch (_: Throwable) {
-        ""
-    }
-
-    private fun invalidateRenderCache() {
-        lastSkewText = null
-        lastSkewColor = Int.MIN_VALUE
-        lastFloatSrcText = null
-        lastFloatSrcColor = Int.MIN_VALUE
-        lastHighlightId = null
-        lastDotColorById.clear()
-        lastDeltaColorById.clear()
-        lastTimeAlphaById.clear()
-        lastTimeTextById.clear()
     }
 
     override fun onPause() {
@@ -233,31 +310,81 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+    /**
+     * 返回键先关抽屉。API 33 起手势返回不再走这里，改由上面的 OnBackInvokedCallback 接管；
+     * 更早的系统没有那个回调，只能在这里拦。
+     */
+    @SuppressLint("GestureBackNavigation")
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onBackPressed() {
+        if (root.isSheetOpen) root.closeSheet() else super.onBackPressed()
+    }
+
+    /** 抽屉开着时接管返回：注册系统的 OnBackInvokedCallback（手势返回和返回键都认），关了就注销 */
+    private fun updateBackHandler() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val dispatcher = onBackInvokedDispatcher
+        val cur = backCallback
+        if (root.isSheetOpen) {
+            if (cur == null) {
+                val cb = OnBackInvokedCallback { root.closeSheet() }
+                dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb)
+                backCallback = cb
+            }
+        } else if (cur != null) {
+            dispatcher.unregisterOnBackInvokedCallback(cur as OnBackInvokedCallback)
+            backCallback = null
+        }
+    }
+
+    override fun onDestroy() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backCallback != null) {
+            onBackInvokedDispatcher.unregisterOnBackInvokedCallback(backCallback as OnBackInvokedCallback)
+            backCallback = null
+        }
+        super.onDestroy()
+    }
+
+    /** 系统栏 / 挖孔的边距交给根布局：API 35 起窗口默认铺满全屏，内容要自己避开 */
+    @Suppress("DEPRECATION")
+    private fun applyInsets() {
+        root.setOnApplyWindowInsetsListener { _, insets ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val i = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                root.setInsets(i.top, i.bottom, i.left, i.right)
+            } else {
+                root.setInsets(
+                    insets.systemWindowInsetTop, insets.systemWindowInsetBottom,
+                    insets.systemWindowInsetLeft, insets.systemWindowInsetRight
+                )
+            }
+            insets
+        }
+        root.requestApplyInsets()
+    }
+
     // ------------------------------------------------------------------ 交互
 
-    /** 选择悬浮窗显示哪一路 —— 只在启动悬浮窗之前有意义 */
+    /** 选悬浮窗显示哪一路 —— 只在启动悬浮窗之前有意义 */
     private fun pickSource(id: String) {
         // ★ 需求就是"启动悬浮窗之前选好，开着的时候不要切换"：
         //   抢购时误触一下就换了显示源，看到的就不是你要抢的那家时间了。
-        if (FloatService.isRunning(this)) {
-            toast("悬浮窗运行中，先关掉它才能换源（避免抢购时看错时间）")
+        if (running) {
+            toast.show(getString(R.string.toast_busy), GlassToast.Type.ERROR)
             return
         }
+        if (TimeHub.instance.selectedId == id) return
         prefs.edit()
             .putString(Config.K_FLOAT_SRC, id)
             .putInt(Config.K_REV, prefs.getInt(Config.K_REV, 0) + 1)
             .apply()
         TimeHub.instance.selectedId = id
+        applySource(animate = true)
         renderFast()
         renderSlow()
-        toast("悬浮窗将显示：${ServerClock.displayName(id)}")
     }
 
     private fun requestOverlay() {
-        if (Settings.canDrawOverlays(this)) {
-            toast("悬浮窗权限已授予")
-            return
-        }
         startActivity(
             Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
         )
@@ -265,7 +392,6 @@ class MainActivity : Activity() {
 
     private fun startFloat() {
         if (!FloatService.hasOverlayPermission(this)) {
-            toast("请先授予「显示在其他应用上层」权限")
             requestOverlay()
             return
         }
@@ -275,230 +401,210 @@ class MainActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 101)
         }
         FloatService.start(this)
-        toast("悬浮窗已启动（显示：${ServerClock.displayName(TimeHub.instance.selectedId)}）")
+        // 服务是异步起来的：先按"已启动"把按钮切到滑动态，150ms 后再和服务的真实状态对一次
+        ignoreRunUntil = Mono.ms() + 1500L
+        running = true
+        applyRunState(animate = true)
+        toast.show(
+            getString(R.string.toast_started, ServerClock.displayName(TimeHub.instance.selectedId)),
+            GlassToast.Type.OK
+        )
+        handler.postDelayed({ reconcileRun() }, 150L)
     }
 
-    private fun refreshOverlayState() {
-        val ok = FloatService.hasOverlayPermission(this)
-        tvOverlayState.text = if (ok) "悬浮窗权限：已授予" else "悬浮窗权限：未授予（点上面按钮去开）"
-        tvOverlayState.setTextColor(if (ok) getColor(R.color.ok) else getColor(R.color.danger_fill))
+    private fun stopFloat() {
+        FloatService.stop(this)
+        ignoreRunUntil = Mono.ms() + 1500L
+        running = false
+        mainBtn.reset()
+        applyRunState(animate = true)
+        toast.show(getString(R.string.toast_stopped), GlassToast.Type.OK)
+        handler.postDelayed({ reconcileRun() }, 150L)
+    }
+
+    /** 悬浮窗可能从通知或它自己的关闭按钮被停掉：和服务的真实状态对一次 */
+    private fun reconcileRun() {
+        if (Mono.ms() < ignoreRunUntil) return
+        val now = FloatService.isRunning(this)
+        if (now != running) {
+            running = now
+            applyRunState(animate = true)
+        }
+    }
+
+    /** 发起校时。返回 false = 已经在校时了，不重复发起 */
+    private fun sync(source: String): Boolean {
+        if (syncing) return false
+        syncing = true
+        syncSource = source
+        syncStartedAt = Mono.ms()
+        TimeHub.instance.forceRefresh()
+        clock.setSyncing(true)
+        // 点按钮发起：只转按钮；下拉发起：只转顶部空隙里的指示器，按钮变淡表示正忙。
+        // 两处同时转一样的圈会显得重复。
+        if (source == SOURCE_PULL) syncMini.setBusy(true) else syncMini.setState(SyncMiniView.State.LOADING)
+        return true
+    }
+
+    private fun checkSyncDone() {
+        // 至少转满 0.5 秒，别一闪而过
+        if (Mono.ms() - syncStartedAt < 500L) return
+        if (TimeHub.instance.clocks.any { it.syncingSinceMono > 0 }) return
+        syncing = false
+        clock.setSyncing(false)
+        if (syncSource == SOURCE_PULL) {
+            root.setLoading(false)
+            syncMini.setBusy(false)
+        }
+        syncMini.setState(SyncMiniView.State.DONE)
+        toast.show(getString(R.string.toast_synced), GlassToast.Type.OK)
+    }
+
+    private fun applySource(animate: Boolean) {
+        val id = TimeHub.instance.selectedId
+        val color = Palette.src(id)
+        pills.select(IDS.indexOf(id).coerceAtLeast(0), animate)
+        clock.setSource(ServerClock.fullName(id), color, animate)
+        aura.setSource(color, Palette.accent(id))
+        mainBtn.setSource(color)
+        syncMini.setSource(color)
+        root.setSourceColor(color)
+        toast.tone = color
+        sheetDone.setTextColor(color)
+        notchScale.tint = color
+        notchAlpha.tint = color
+        swMs.tint = color
+        swLock.tint = color
+        applyLook()
+    }
+
+    private fun applyRunState(animate: Boolean) {
+        pills.locked = running
+        val auth = FloatService.hasOverlayPermission(this)
+        mainBtn.setTexts(
+            getString(if (auth) R.string.main_start else R.string.main_auth),
+            getString(R.string.main_slide)
+        )
+        mainBtn.setMode(
+            when {
+                running -> MainButtonView.Mode.SLIDE
+                !auth -> MainButtonView.Mode.AUTH
+                else -> MainButtonView.Mode.START
+            },
+            animate
+        )
     }
 
     // ------------------------------------------------------------------ 渲染
 
-    /** 每帧都要更新的：三路时间、偏差、状态点、选中高亮、本机墙钟偏差 */
+    /** 每帧都要更新的：主时钟、三枚胶囊的时间、抽屉开着时的预览 */
     private fun renderFast() {
         val hub = TimeHub.instance
-        // 直接用开关的当前状态，省掉每帧读 SharedPreferences
-        val showMs = swMs.isChecked
-        val bj = hub.beijing.utcMsOrNull()
-        val tb = hub.taobao.utcMsOrNull()
-        val jd = hub.jd.utcMsOrNull()
+        val t = hub.selected().utcMsOrNull()
+        clock.setTime(t, showMs)
+        if (root.isSheetOpen) preview.setTime(t, showMs)
+        pills.setTimes(secOf(hub.beijing), secOf(hub.taobao), secOf(hub.jd))
+    }
 
-        setTime(tvTimeBj, "bj", bj, showMs)
-        setTime(tvTimeTaobao, "taobao", tb, showMs)
-        setTime(tvTimeJd, "jd", jd, showMs)
+    /** 每 500ms 更新一次就够的：可信度、状态点、服务状态、校时是否结束 */
+    private fun renderSlow() {
+        val hub = TimeHub.instance
+        reconcileRun()
+        if (syncing) checkSyncDone()
 
-        setDelta(tvDeltaTaobao, "taobao", tb, bj)
-        setDelta(tvDeltaJd, "jd", jd, bj)
-
-        for (c in hub.clocks) {
-            val col = c.statusColor()
-            if (lastDotColorById[c.id] != col) {
-                dotDrawables[c.id]?.setColor(col)
-                lastDotColorById[c.id] = col
-            }
+        val cross = hub.crossCheck()
+        val crossText = when (cross.level) {
+            0 -> cross.text + " · " + getString(R.string.cross_ok)
+            1 -> cross.text + " · " + getString(R.string.cross_warn)
+            2 -> cross.text + " · " + getString(R.string.cross_danger)
+            else -> cross.text
         }
-
-        val selClock = hub.selected()
-
-        // 选中行高亮：只在选择变化时重建（以前每帧都 new 三个 GradientDrawable，一秒 90 次垃圾）
-        if (lastHighlightId != selClock.id) {
-            lastHighlightId = selClock.id
-            styleRow(rowBj, "bj", selClock.id)
-            styleRow(rowTaobao, "taobao", selClock.id)
-            styleRow(rowJd, "jd", selClock.id)
-        }
-
-        val srcText = "显示：" + ServerClock.displayName(selClock.id)
-        if (lastFloatSrcText != srcText) {
-            tvFloatSrc.text = srcText
-            lastFloatSrcText = srcText
-        }
-        if (lastFloatSrcColor != selClock.accentColor) {
-            tvFloatSrc.setTextColor(selClock.accentColor)
-            lastFloatSrcColor = selClock.accentColor
+        val crossTone = when (cross.level) {
+            0 -> TrustCardView.OK
+            1 -> TrustCardView.WARN
+            2 -> TrustCardView.DANGER
+            else -> TrustCardView.MUTED
         }
 
         // ★ 本机墙钟 vs「当前选中的那一路服务器」——不是写死北京时间
         //   fast > 0 表示本机墙钟比该服务器快
+        val sel = hub.selected()
         val skewText: String
-        val skewColor: Int
-        if (selClock.utcMsOrNull() == null) {
-            skewText = "本机墙钟：${selClock.label}服务器还没校上，暂时比不出来"
-            skewColor = Color.parseColor("#FFFFC107")
+        val skewTone: Int
+        if (sel.utcMsOrNull() == null) {
+            skewText = getString(R.string.skew_unknown, sel.label)
+            skewTone = TrustCardView.WARN
         } else {
-            val fast = selClock.localWallFastMs()
-            skewText = if (fast >= 0)
-                "本机墙钟比${selClock.label}服务器快 ${fast}ms"
-            else
-                "本机墙钟比${selClock.label}服务器慢 ${-fast}ms"
-            skewColor = when {
-                abs(fast) <= 50 -> getColor(R.color.ok)
-                abs(fast) <= 200 -> Color.parseColor("#FFFFC107")
-                else -> getColor(R.color.danger_fill)
-            }
-        }
-        if (lastSkewText != skewText) {
-            tvSkew.text = skewText
-            lastSkewText = skewText
-        }
-        if (lastSkewColor != skewColor) {
-            tvSkew.setTextColor(skewColor)
-            lastSkewColor = skewColor
-        }
-    }
-
-    /** 每 500ms 更新一次就够的：三源互差 + 每路采样细节 */
-    private fun renderSlow() {
-        val hub = TimeHub.instance
-
-        // 三源互差 —— 判断"这个时间到底可不可信"
-        val cross = hub.crossCheck()
-        tvCross.text = when {
-            cross.level < 0 -> cross.text                       // 可用源不足，别硬拼"略有差异"
-            cross.level == 0 -> "${cross.text} · 一致（可信）"
-            cross.level == 1 -> "${cross.text} · 略有差异"
-            else -> "${cross.text} · 差异偏大，注意核对"
-        }
-        tvCross.setTextColor(
-            when {
-                cross.level < 0 -> Color.parseColor("#80FFFFFF")
-                cross.level == 0 -> getColor(R.color.ok)
-                cross.level == 1 -> Color.parseColor("#FFFFC107")
-                else -> Color.parseColor("#FFFF8B84")
-            }
-        )
-
-        tvDetail.text = buildBriefLines(hub)
-    }
-
-    /**
-     * 三路时间下面那一块：**只保留「名称 + 往返时间 + 多久前校准」**。
-     * 颜色按健康度给（绿=正常 / 黄=偏旧或上轮失败 / 红=还没校上），用颜色代替文字提示。
-     */
-    private fun buildBriefLines(hub: TimeHub): CharSequence {
-        val sb = SpannableStringBuilder()
-        for ((i, c) in hub.clocks.withIndex()) {
-            if (i > 0) sb.append('\n')
-            val start = sb.length
-            sb.append(ServerClock.displayName(c.id))
-            sb.append("  ")
-            sb.append(c.briefLine())
-            sb.setSpan(
-                ForegroundColorSpan(
-                    when (c.healthLevel()) {
-                        0 -> Color.parseColor("#B3FFFFFF")
-                        1 -> Color.parseColor("#FFFFC107")
-                        else -> Color.parseColor("#FFFF8B84")
-                    }
-                ),
-                start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            val fast = sel.localWallFastMs()
+            skewText = getString(
+                if (fast >= 0) R.string.skew_fast else R.string.skew_slow,
+                sel.label, abs(fast)
             )
-        }
-        return sb
-    }
-
-    private fun setTime(tv: TextView, id: String, t: Long?, showMs: Boolean) {
-        val text = when {
-            t == null -> "--:--:--.---"
-            showMs -> Fmt.hms(t)
-            else -> Fmt.hms8(t) + "     "
-        }
-        // 关掉毫秒时文字每秒才变一次：没变就不碰控件（setText 会触发一次测量布局）
-        if (lastTimeTextById[id] != text) {
-            tv.text = text
-            lastTimeTextById[id] = text
-        }
-        val alpha = if (t == null) 0.45f else 1f
-        if (lastTimeAlphaById[id] != alpha) {
-            tv.alpha = alpha
-            lastTimeAlphaById[id] = alpha
-        }
-    }
-
-    private fun setDelta(tv: TextView, id: String, t: Long?, base: Long?) {
-        val text: String
-        val color: Int
-        if (t == null || base == null) {
-            text = "--"
-            color = Color.parseColor("#FFFF8B84")
-        } else {
-            val d = t - base
-            text = Fmt.delta(d) + "ms"
-            color = when {
-                abs(d) <= 30 -> Color.parseColor("#B3FFFFFF")
-                abs(d) <= 200 -> Color.parseColor("#FFFFC107")
-                else -> getColor(R.color.danger_fill)
+            skewTone = when {
+                abs(fast) <= 50 -> TrustCardView.OK
+                abs(fast) <= 200 -> TrustCardView.WARN
+                else -> TrustCardView.DANGER
             }
         }
-        if (tv.text != text) tv.text = text
-        if (lastDeltaColorById[id] != color) {
-            tv.setTextColor(color)
-            lastDeltaColorById[id] = color
-        }
+        trust.setRows(crossText, crossTone, skewText, skewTone)
+        clock.setDot(FloatCard.dotColor(sel))
     }
 
-    private fun bindDot(id: String, view: View) {
-        val d = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(ServerClock.colorOf(id))
-        }
-        view.background = d
-        dotDrawables[id] = d
+    /** 胶囊上只显示 秒.毫秒 */
+    private fun secOf(c: ServerClock): String {
+        val t = c.utcMsOrNull() ?: return "--.---"
+        val s = Fmt.hms(t)
+        return if (showMs) s.substring(5) else s.substring(5, 8)
     }
 
-    private fun styleRow(row: View, id: String, selectedId: String) {
-        if (id == selectedId) {
-            val accent = ServerClock.colorOf(id)
-            val bg = GradientDrawable()
-            bg.cornerRadius = dp(14f)
-            bg.setColor((accent and 0x00FFFFFF) or (0x2E shl 24))
-            bg.setStroke(dp(1.4f).toInt().coerceAtLeast(2), (accent and 0x00FFFFFF) or (0x99 shl 24))
-            row.background = bg
-        } else {
-            row.background = null
-        }
+    companion object {
+        private val IDS = arrayOf("bj", "taobao", "jd")
+        private val SCALE_STEPS = intArrayOf(70, 85, 100, 120, 140)
+        private val ALPHA_STEPS = intArrayOf(60, 70, 80, 90, 100)
+        private const val SOURCE_BUTTON = "button"
+        private const val SOURCE_PULL = "pull"
+    }
+}
+
+/**
+ * 抽屉里预览区的背景：左上角一团冷光（原型：radial-gradient(120% 90% at 20% 0%, #2B3140, #171A22 55%, #0D0F14)），
+ * 四角是圆的。
+ */
+private class PreviewBackdrop(radiusPx: Float) : Drawable() {
+
+    private val radius = radiusPx
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = Path()
+    private val rect = RectF()
+    private val colors = intArrayOf(0xFF2B3140.toInt(), 0xFF171A22.toInt(), 0xFF0D0F14.toInt())
+    private val stops = floatArrayOf(0f, 55f / 120f, 1f)
+
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        if (b.isEmpty) return
+        val rw = b.width() * 1.2f
+        val rh = b.height() * .9f
+        rect.set(b)
+        path.reset()
+        path.addRoundRect(rect, radius, radius, Path.Direction.CW)
+        canvas.save()
+        canvas.clipPath(path)
+        canvas.translate(b.left + b.width() * .2f, b.top.toFloat())
+        canvas.scale(1f, rh / rw)
+        paint.shader = RadialGradient(0f, 0f, rw, colors, stops, Shader.TileMode.CLAMP)
+        canvas.drawCircle(0f, 0f, rw, paint)
+        canvas.restore()
     }
 
-    private fun dp(v: Float): Float = v * resources.displayMetrics.density
-
-    // ------------------------------------------------------------------ 设置（悬浮窗外观，改完即时生效）
-
-    private fun loadPrefsIntoViews() {
-        sbAlpha.progress = (prefs.getInt(Config.K_ALPHA, 94) - 20).coerceIn(0, 80)
-        sbScale.progress = (prefs.getInt(Config.K_TEXT_SCALE, 100) - 60).coerceIn(0, 140)
-        swMs.isChecked = prefs.getBoolean(Config.K_SHOW_MS, true)
-        swLock.isChecked = prefs.getBoolean(Config.K_LOCK, false)
-        TimeHub.instance.selectedId = prefs.getString(Config.K_FLOAT_SRC, "taobao") ?: "taobao"
-        updateLabels()
+    override fun setAlpha(alpha: Int) {
+        paint.alpha = alpha
     }
 
-    private fun updateLabels() {
-        tvAlpha.text = getString(R.string.label_alpha, 20 + sbAlpha.progress)
-        tvScale.text = getString(R.string.label_scale, 60 + sbScale.progress)
+    override fun setColorFilter(colorFilter: ColorFilter?) {
+        paint.colorFilter = colorFilter
     }
 
-    private fun saveAppearance() {
-        updateLabels()
-        prefs.edit()
-            .putInt(Config.K_ALPHA, 20 + sbAlpha.progress)
-            .putInt(Config.K_TEXT_SCALE, 60 + sbScale.progress)
-            .putBoolean(Config.K_SHOW_MS, swMs.isChecked)
-            .putBoolean(Config.K_LOCK, swLock.isChecked)
-            .putInt(Config.K_REV, prefs.getInt(Config.K_REV, 0) + 1)
-            .apply()
-    }
-
-    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    // Drawable.getOpacity 从 API 29 起标了过时，但它是抽象方法，仍然必须实现
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun getOpacity(): Int = PixelFormat.OPAQUE
 }
