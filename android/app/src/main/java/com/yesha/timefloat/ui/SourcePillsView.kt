@@ -166,7 +166,7 @@ class SourcePillsView @JvmOverloads constructor(
         canvas.translate(0f, top)
 
         // 选源底：实色（源色 + 深底），垫在玻璃胶囊下面
-        val sx = selPos * (w + gap)
+        val sx = Anim.clamp(selPos, 0f, 2f) * (w + gap)
         val peak = if (squash < .4f) squash / .4f else (1f - squash) / .6f
         canvas.save()
         canvas.translate(sx + w / 2f, h / 2f)

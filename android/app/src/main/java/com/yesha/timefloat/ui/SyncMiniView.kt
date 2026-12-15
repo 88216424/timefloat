@@ -86,7 +86,22 @@ class SyncMiniView @JvmOverloads constructor(
                     start()
                 }
             }
-            State.DONE -> postDelayed(doneReset, 1700L)
+            State.DONE -> {
+                // 把当前这一圈转完再停，不让箭头突然跳回 0°
+                val to = if (angle > 0f) 360f else 0f
+                if (to > angle) {
+                    spinAnim = ValueAnimator.ofFloat(angle, to).apply {
+                        duration = ((to - angle) / 360f * 700f).toLong().coerceAtLeast(1L)
+                        interpolator = LinearInterpolator()
+                        addUpdateListener {
+                            angle = it.animatedValue as Float
+                            invalidate()
+                        }
+                        start()
+                    }
+                }
+                postDelayed(doneReset, 1700L)
+            }
             State.IDLE -> angle = 0f
         }
         invalidate()

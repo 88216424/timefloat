@@ -30,6 +30,8 @@
     <string name="toast_started">悬浮窗已启动，显示：%1$s</string>
     <string name="toast_stopped">悬浮窗已停止</string>
     <string name="toast_synced">三路已重新校时</string>
+    <!-- 校时结束但有源没校上（%1$d = 没校上的路数） -->
+    <string name="toast_sync_partial">校时结束，还有 %1$d 路没校上</string>
     <string name="toast_slide_hint">向右滑动到底才能停止</string>
     <string name="toast_auth_ok">已获得悬浮窗权限</string>
 

@@ -494,7 +494,8 @@ class MainButtonView @JvmOverloads constructor(
                     if (abs(x - knobX) > 3f * d) moved = true
                     knobX = if (x < 0f) x * .35f else Anim.rubber(x, max(), 20f * d)
                     invalidate()
-                } else if (pressOn && abs(e.x - downX) > 12f * d) {
+                } else if ((pressOn || tapOnTrack) && abs(e.x - downX) > 12f * d) {
+                    // 在轨道上拖了一段：不是"轻点"，松手时不弹提示
                     moved = true
                 }
                 return true

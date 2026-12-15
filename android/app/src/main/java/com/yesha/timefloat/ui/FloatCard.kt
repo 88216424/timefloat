@@ -45,6 +45,8 @@ class FloatCard(val card: View) {
         srcColor = Palette.src(srcId)
         name.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f * scale)
         name.setTextColor(srcColor)
+        // 毫秒位平时只在"校上 / 没校上"切换时才换色；换源后要立刻跟着换
+        if (lastDown == false) ms.setTextColor(srcColor)
         var px = 40f * scale * d
         time.paint.textSize = px
         ms.paint.textSize = px

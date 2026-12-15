@@ -156,8 +156,10 @@ class NotchSliderView @JvmOverloads constructor(
         rect.set(0f, top, w, top + h)
         canvas.drawRoundRect(rect, r, r, trackPaint)
         // 已选部分：源色，深浅跟进度走 —— 进度越短越淡，拉满时就是源色本身（和下面的开关、主按钮同色）
-        val prog = if (values.size > 1) Anim.clamp(pos / (values.size - 1)) else 1f
-        rect.set(0f, top, 20f * d + pos * step + 17f * d, top + h)
+        // 弹簧过冲时不让圆钮和已选部分探出轨道两端（画到视图边界外会被裁掉）
+        val p = pos.coerceIn(0f, (values.size - 1).toFloat())
+        val prog = if (values.size > 1) p / (values.size - 1) else 1f
+        rect.set(0f, top, 20f * d + p * step + 17f * d, top + h)
         fillPaint.color = Palette.alpha(tint, Anim.lerp(.4f, 1f, prog))
         canvas.drawRoundRect(rect, r, r, fillPaint)
         for (i in values.indices) {
@@ -167,7 +169,7 @@ class NotchSliderView @JvmOverloads constructor(
         // 滑块：拖动时变宽并略缩
         val tw = (34f + 10f * wide) * d
         // 左沿 = 档位位置 + 3dp，圆钮中心正好落在刻度数字上（数字在 20dp + i * step）
-        val tx = pos * step + 3f * d - 5f * d * wide
+        val tx = p * step + 3f * d - 5f * d * wide
         rect.set(tx, top + 3f * d, tx + tw, top + 3f * d + 28f * d)
         val s = 1f - .04f * wide
         canvas.save()

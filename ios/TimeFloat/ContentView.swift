@@ -250,7 +250,13 @@ struct ContentView: View {
                 withAnimation(.spring(response: 0.45, dampingFraction: 0.7)) { pull = 0 }
             }
             syncDone = true
-            showToast("三路已重新校时", .ok)
+            // 有源没校上时不能报"已重新校时"：界面上还挂着占位符
+            let missing = hub.clocks.filter { $0.utcMsOrNil() == nil }.count
+            if missing == 0 {
+                showToast("三路已重新校时", .ok)
+            } else {
+                showToast("校时结束，还有 \(missing) 路没校上", .error)
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.7) { syncDone = false }
         }
     }

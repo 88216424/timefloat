@@ -181,7 +181,11 @@ class MainActivity : Activity() {
         pills.onSelect = { pickSource(IDS[it]) }
         syncMini.onSync = { sync(SOURCE_BUTTON) }
         root.onPullSync = { sync(SOURCE_PULL) }
-        root.onSheetChanged = { updateBackHandler() }
+        root.onSheetChanged = { open ->
+            updateBackHandler()
+            // 抽屉第一次打开时预览卡片还没缩放过（之前只有外观变化后才会重算）
+            if (open) previewHolder.post { fitPreview() }
+        }
         mainBtn.onStart = { startFloat() }
         mainBtn.onStop = { stopFloat() }
         mainBtn.onHint = { toast.show(getString(R.string.toast_slide_hint), GlassToast.Type.HINT) }
@@ -480,7 +484,13 @@ class MainActivity : Activity() {
             syncMini.setBusy(false)
         }
         syncMini.setState(SyncMiniView.State.DONE)
-        toast.show(getString(R.string.toast_synced), GlassToast.Type.OK)
+        // 有源没校上时不能报"已重新校时"：界面上还挂着占位符
+        val missing = TimeHub.instance.clocks.count { it.utcMsOrNull() == null }
+        if (missing == 0) {
+            toast.show(getString(R.string.toast_synced), GlassToast.Type.OK)
+        } else {
+            toast.show(getString(R.string.toast_sync_partial, missing), GlassToast.Type.ERROR)
+        }
     }
 
     private fun applySource(animate: Boolean) {

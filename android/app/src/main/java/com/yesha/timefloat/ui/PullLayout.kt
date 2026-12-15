@@ -124,7 +124,8 @@ class PullLayout @JvmOverloads constructor(
                     val sheetW = minOf(w, maxContent + sheet.paddingLeft + sheet.paddingRight)
                     c.measure(
                         MeasureSpec.makeMeasureSpec(sheetW, MeasureSpec.EXACTLY),
-                        MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST)
+                        // 最多到状态栏下沿：横屏时抽屉和屏幕一样高，不能钻到状态栏底下
+                        MeasureSpec.makeMeasureSpec((h - insetTop).coerceAtLeast(0), MeasureSpec.AT_MOST)
                     )
                 }
                 else -> c.measure(exactW, exactH)
